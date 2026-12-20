@@ -183,10 +183,11 @@ export class DrawingLayer {
     }));
     if (pts.some((p) => p.x == null || p.y == null)) return;
     const color = d.color || COLORS.line;
+    const baseW = Number(d.width) || 1.5;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = active ? 2 : 1.5;
-    ctx.setLineDash([]);
+    ctx.lineWidth = active ? Math.max(2, baseW + 0.5) : baseW;
+    ctx.setLineDash(d.style === "dashed" ? [6, 4] : d.style === "dotted" ? [2, 3] : []);
     const [a, b, c] = pts;
     const line = (x1, y1, x2, y2) => {
       ctx.beginPath();

@@ -445,8 +445,10 @@ export class ChartPane {
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
     const selDraw = this.drawings?.selected;
+    const curW = Number(selDraw?.width) || 1.5;
+    const curS = selDraw?.style || "solid";
     const drawHtml = selDraw
-      ? `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Color</span>${["#2962ff", "#26a69a", "#ef5350", "#ff9800", "#ab47bc", "#ffffff"].map((c) => `<button class="ctx-swatch" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" class="obj-color" id="ctxColor" value="${esc(selDraw.color || "#2962ff")}" title="Custom color"></div><button data-act="del-draw">Delete selected drawing</button><div class="ctx-sep"></div>`
+      ? `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Color</span>${["#2962ff", "#26a69a", "#ef5350", "#ff9800", "#ab47bc", "#ffffff"].map((c) => `<button class="ctx-swatch" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" class="obj-color" id="ctxColor" value="${esc(selDraw.color || "#2962ff")}" title="Custom color"></div><div class="ctx-pills"><span class="muted" style="font-size:11px;margin-right:2px">Width</span>${[1, 2, 3, 4].map((w) => `<button data-w="${w}" class="${Math.round(curW) === w || (w === 1 && curW === 1.5) ? "on" : ""}">${w}px</button>`).join("")}</div><div class="ctx-pills"><span class="muted" style="font-size:11px;margin-right:2px">Style</span>${[["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]].map(([k, l]) => `<button data-st="${k}" class="${curS === k ? "on" : ""}">${l}</button>`).join("")}</div><button data-act="del-draw">Delete selected drawing</button><div class="ctx-sep"></div>`
       : "";
     menu.innerHTML = `${drawHtml}${
       hasPrice
@@ -478,6 +480,20 @@ export class ChartPane {
       const sw = ev.target.closest("[data-color]");
       if (sw && selDraw) {
         selDraw.color = sw.dataset.color;
+        this.drawings.update();
+        this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
+        return close();
+      }
+      const wBtn = ev.target.closest("[data-w]");
+      if (wBtn && selDraw) {
+        selDraw.width = Number(wBtn.dataset.w);
+        this.drawings.update();
+        this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
+        return close();
+      }
+      const stBtn = ev.target.closest("[data-st]");
+      if (stBtn && selDraw) {
+        selDraw.style = stBtn.dataset.st;
         this.drawings.update();
         this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
         return close();

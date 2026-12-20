@@ -579,11 +579,34 @@ export function initPanels(app) {
         <span class="obj-acts"><button data-act="eye" title="${ind.hidden ? "Show" : "Hide"}">${ind.hidden ? "🚫" : "👁"}</button><button data-act="del" title="Remove">×</button></span>
       </div>`;
     }).join("");
+    const selDraw = pane.drawings?.selected;
+    const selW = Number(selDraw?.width) || 1.5;
+    const selS = selDraw?.style || "solid";
+    const styleBar = selDraw
+      ? `<div class="obj-style-bar"><span class="muted">Selected:</span>${[1, 2, 3, 4].map((w) => `<button data-ow="${w}" class="${Math.round(selW) === w || (w === 1 && selW === 1.5) ? "on" : ""}">${w}px</button>`).join("")}${[["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]].map(([k, l]) => `<button data-ost="${k}" class="${selS === k ? "on" : ""}">${l}</button>`).join("")}</div>`
+      : "";
     side.innerHTML = `<div class="obj-head"><span>${esc(symLabel)}</span>${items.length ? '<button class="btn small" id="objClear">Clear drawings</button>' : ""}</div>
+      ${styleBar}
       <div class="obj-sec">Drawings (${items.length})</div>
       ${drawRows || '<div class="pad hint-text">No drawings on this chart.</div>'}
       <div class="obj-sec">Indicators (${inds.length})</div>
       ${indRows || '<div class="pad hint-text">No indicators on this chart.</div>'}`;
+    side.querySelectorAll("[data-ow]").forEach((b) => {
+      b.onclick = () => {
+        if (!selDraw) return;
+        selDraw.width = Number(b.dataset.ow);
+        pane.drawings.update();
+        app.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+      };
+    });
+    side.querySelectorAll("[data-ost]").forEach((b) => {
+      b.onclick = () => {
+        if (!selDraw) return;
+        selDraw.style = b.dataset.ost;
+        pane.drawings.update();
+        app.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+      };
+    });
     const clr = $("#objClear");
     if (clr) {
       clr.onclick = () => {
