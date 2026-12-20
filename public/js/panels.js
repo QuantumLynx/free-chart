@@ -1881,6 +1881,11 @@ export function initPanels(app) {
            }).join("")}</div>`
         : "";
 
+      const fvHtml = (s.finvizStats || []).length
+        ? `<div class="snap-section-title">Fundamentals (Finviz)</div>
+           <div class="snap-fv">${s.finvizStats.map((x) => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`
+        : "";
+
       sideLower.innerHTML = `<div class="snap-card">
         <div class="snap-head"><span class="snap-badge">${initials}</span><span class="snap-sym">${esc(s.ticker)}</span></div>
         <div class="snap-sub">${esc(exchLine)}</div>
@@ -1906,6 +1911,7 @@ export function initPanels(app) {
         </div>` : ""}
         ${incHtml}
         ${perfHtml}
+        ${fvHtml}
       </div>`;
       const moreBtn = $("#snapMoreFin");
       if (moreBtn) moreBtn.onclick = () => showBottom("financials");

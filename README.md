@@ -66,13 +66,15 @@ For deeper US intraday history or exchange-specific feeds, create `data/feeds.js
 {
   "alpaca":  { "keyId": "PK...", "secretKey": "...", "feed": "iex" },
   "polygon": { "apiKey": "..." },
-  "oanda":   { "token": "...", "account": "practice" }
+  "oanda":   { "token": "...", "account": "practice" },
+  "finviz":  { "apiKey": "..." }
 }
 ```
 
 - **Alpaca:** Free paper-trading key gives live US stock/ETF prices on the IEX feed (`"feed": "sip"` for paid full-market feed).
 - **Polygon (Massive):** US stocks & CME futures.
 - **OANDA:** Forex & metals.
+- **Finviz (Elite, optional):** Enriches Snapshot, Financials, Screener, and Heatmap with Finviz ratios and fundamentals when a Finviz Elite auth token is provided.
 
 ---
 

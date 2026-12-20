@@ -2163,6 +2163,10 @@ body.has-ribbon .main {
 .snap-tile.up .p-val { color: var(--up); }
 .snap-tile.down .p-val { color: var(--down); }
 .snap-tile .p-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.snap-fv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 10px; font-size: 11px; }
+.snap-fv > div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 3px; }
+.snap-fv span { color: var(--muted); }
+.snap-fv b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .chart-ctx { position: fixed; z-index: 60; min-width: 140px; padding: 4px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: flex; flex-direction: column; }
 .chart-ctx button { background: none; border: 0; color: var(--text); text-align: left; padding: 6px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; }
 .chart-ctx button:hover { background: var(--hover); }
