@@ -22,7 +22,7 @@ npm run doctor
 npm start
 ```
 
-There's no `npm install` step. Next time, double-click `start.command` (Mac), `start.bat` (Windows) or run `./start.sh` (Linux). Always open it this way, at the localhost address it opens: double-clicking `public/index.html` shows the page with no chart and buttons that do nothing.
+There's no `npm install` step. Next time, double-click `start.command` (or `toggle.command` to start/stop and `stop.command` to stop) on Mac, `start.bat` on Windows, or run `./start.sh` on Linux. Always open it this way, at the localhost address it opens: double-clicking `public/index.html` shows the page with no chart and buttons that do nothing.
 
 ## What's in it
 
