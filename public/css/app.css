@@ -2167,8 +2167,21 @@ body.has-ribbon .main {
 .snap-fv > div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 3px; }
 .snap-fv span { color: var(--muted); }
 .snap-fv b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.fin-grp { margin-bottom: 12px; }
-.fin-grp-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+.fin-earn-pill { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+.fin-earn-pill b { color: var(--text); }
+.fin-grp { margin-bottom: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-left: 3px solid var(--muted); }
+.fin-grp-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; }
+.fin-grp-val { border-left-color: #3b82f6; background: rgba(59, 130, 246, 0.05); }
+.fin-grp-val .fin-grp-title { color: #60a5fa; }
+.fin-grp-prof { border-left-color: #26a69a; background: rgba(38, 166, 154, 0.05); }
+.fin-grp-prof .fin-grp-title { color: #4fd1c5; }
+.fin-grp-grow { border-left-color: #8b5cf6; background: rgba(139, 92, 246, 0.05); }
+.fin-grp-grow .fin-grp-title { color: #a78bfa; }
+.fin-grp-risk { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.05); }
+.fin-grp-risk .fin-grp-title { color: #fbbf24; }
+.fin-stats b.up { color: var(--up); }
+.fin-stats b.down { color: var(--down); }
+.fin-stats b.accent { color: #60a5fa; }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }

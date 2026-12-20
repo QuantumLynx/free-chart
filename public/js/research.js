@@ -264,18 +264,41 @@ export async function renderFinancials(el, app, opts = {}) {
     ]),
   ].filter(Boolean).join("");
 
+  const ALIAS = {
+    "P/E (Trailing)": "P/E Ratio",
+    "P/E (Forward)": "Forward P/E",
+    "Price / Sales": "P/S",
+    "Price / Book": "P/B",
+    "Return on Equity": "ROE",
+    "Return on Assets": "ROA",
+    "Debt / Equity": "Debt/Eq",
+  };
   const allStats = new Map();
-  for (const x of f.stats || []) allStats.set(x.label, x.value);
-  for (const r of f.ratios?.rows || []) if (!allStats.has(r.label) && r.values?.[0]) allStats.set(r.label, r.values[0]);
+  for (const x of f.stats || []) {
+    const k = ALIAS[x.label] || x.label;
+    if (!allStats.has(k)) allStats.set(k, x.value);
+  }
+  for (const r of f.ratios?.rows || []) {
+    const k = ALIAS[r.label] || r.label;
+    if (!allStats.has(k) && r.values?.[0]) allStats.set(k, r.values[0]);
+  }
 
   const groups = [
-    ["Valuation", ["Market Cap", "P/E Ratio", "P/E (Trailing)", "Forward P/E", "P/E (Forward)", "PEG", "P/S", "Price / Sales", "P/B", "Price / Book", "Target Price"]],
-    ["Profitability", ["Gross Margin", "Operating Margin", "Profit Margin", "ROE", "Return on Equity", "ROA", "Return on Assets", "ROIC"]],
-    ["Growth & Ownership", ["Revenue (TTM)", "EPS (TTM)", "EPS Q/Q", "Sales Q/Q", "EPS Next Y", "Insider Own", "Inst Own", "Short Float"]],
-    ["Risk & Technicals", ["Beta", "Debt/Eq", "Debt / Equity", "Current Ratio", "52W High", "52W Low", "Dividend Yield", "ATR (14)", "RSI (14)"]],
+    ["Valuation", "fin-grp-val", ["Market Cap", "P/E Ratio", "Forward P/E", "PEG", "P/S", "P/B", "Target Price"]],
+    ["Profitability", "fin-grp-prof", ["Gross Margin", "Operating Margin", "Profit Margin", "ROE", "ROA", "ROIC"]],
+    ["Growth & Ownership", "fin-grp-grow", ["Revenue (TTM)", "EPS (TTM)", "EPS Q/Q", "Sales Q/Q", "EPS Next Y", "Insider Own", "Inst Own", "Short Float"]],
+    ["Risk & Technicals", "fin-grp-risk", ["Beta", "Debt/Eq", "Current Ratio", "52W High", "52W Low", "Dividend Yield", "ATR (14)", "RSI (14)"]],
   ];
+  const valClass = (label, val) => {
+    const s = String(val || "").trim();
+    if (label === "Target Price") return "accent";
+    if (s.startsWith("-")) return "down";
+    if (["Gross Margin", "Operating Margin", "Profit Margin", "ROE", "ROA", "ROIC", "EPS Q/Q", "Sales Q/Q", "EPS Next Y"].includes(label) && parseFloat(s) > 0) return "up";
+    if (label === "PEG" && parseFloat(s) > 0 && parseFloat(s) < 1) return "up";
+    return "";
+  };
   const used = new Set();
-  const groupHtml = groups.map(([title, keys]) => {
+  const groupHtml = groups.map(([title, cls, keys]) => {
     const items = [];
     for (const k of keys) {
       if (allStats.has(k) && !used.has(k)) {
@@ -284,16 +307,16 @@ export async function renderFinancials(el, app, opts = {}) {
       }
     }
     if (!items.length) return "";
-    return `<div class="fin-grp"><div class="fin-grp-title">${esc(title)}</div><div class="fin-stats">${items.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>`;
+    return `<div class="fin-grp ${cls}"><div class="fin-grp-title">${esc(title)}</div><div class="fin-stats">${items.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b class="${valClass(l, v)}">${esc(v)}</b></div>`).join("")}</div></div>`;
   }).filter(Boolean).join("");
 
   const rest = [...allStats.entries()].filter(([k]) => !used.has(k) && k !== "Sector" && k !== "Industry");
   const companyMeta = [allStats.get("Sector"), allStats.get("Industry")].filter(Boolean).join(" • ");
 
   el.innerHTML = `<div class="tester"><div class="left">
-      <h4 style="margin-top:0">${esc(ticker(sym))} fundamentals</h4>
-      ${companyMeta ? `<p class="hint-text" style="margin-top:-4px">${esc(companyMeta)}</p>` : ""}
-      ${f.nextEarnings ? `<p class="hint-text">Next earnings: <b>${esc(f.nextEarnings)}</b></p>` : ""}
+      <h4 style="margin-top:0;margin-bottom:4px">${esc(ticker(sym))} fundamentals</h4>
+      ${companyMeta ? `<p class="hint-text" style="margin:0 0 8px">${esc(companyMeta)}</p>` : ""}
+      ${f.nextEarnings ? `<div class="fin-earn-pill">Next earnings: <b>${esc(f.nextEarnings)}</b></div>` : ""}
       ${groupHtml || `<div class="fin-stats">${f.stats.map((x) => `<div><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`}
       ${rest.length ? `<div class="fin-grp"><div class="fin-grp-title">Other</div><div class="fin-stats">${rest.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
     </div><div class="right">
