@@ -444,7 +444,11 @@ export class ChartPane {
     menu.className = "chart-ctx";
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
-    menu.innerHTML = `${
+    const selDraw = this.drawings?.selected;
+    const drawHtml = selDraw
+      ? `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Color</span>${["#2962ff", "#26a69a", "#ef5350", "#ff9800", "#ab47bc", "#ffffff"].map((c) => `<button class="ctx-swatch" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("")}<input type="color" class="obj-color" id="ctxColor" value="${esc(selDraw.color || "#2962ff")}" title="Custom color"></div><button data-act="del-draw">Delete selected drawing</button><div class="ctx-sep"></div>`
+      : "";
+    menu.innerHTML = `${drawHtml}${
       hasPrice
         ? `<button data-act="alert">Add alert on ${esc(symName)} at ${esc(pStr)}</button>${indBtns}<div class="ctx-sep"></div><button data-act="hline">Draw horizontal line at ${esc(pStr)}</button><div class="ctx-sep"></div>`
         : ""
@@ -462,12 +466,32 @@ export class ChartPane {
     const onKey = (ev) => { if (ev.key === "Escape") close(); };
     window.addEventListener("mousedown", onOut, true);
     window.addEventListener("keydown", onKey);
+    const ctxCol = menu.querySelector("#ctxColor");
+    if (ctxCol && selDraw) {
+      ctxCol.oninput = (ev) => {
+        selDraw.color = ev.target.value;
+        this.drawings.update();
+        this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
+      };
+    }
     menu.onclick = (ev) => {
+      const sw = ev.target.closest("[data-color]");
+      if (sw && selDraw) {
+        selDraw.color = sw.dataset.color;
+        this.drawings.update();
+        this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
+        return close();
+      }
       const btn = ev.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;
       close();
-      if (act === "alert" && hasPrice) {
+      if (act === "del-draw" && selDraw) {
+        this.drawings.items = this.drawings.items.filter((d) => d !== selDraw);
+        this.drawings.selected = null;
+        this.drawings.update();
+        this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
+      } else if (act === "alert" && hasPrice) {
         this.app.setActive(this);
         this.app.panels.openAlertDialog({
           rules: [{ left: { kind: "price", field: "close" }, op: "crosses", right: { kind: "value", v: Number(price.toPrecision(8)) } }],

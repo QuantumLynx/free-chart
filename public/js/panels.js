@@ -564,7 +564,9 @@ export function initPanels(app) {
           ? fmtPrice(d.points[0].price)
           : "";
       const sel = pane.drawings.selected === d;
+      const col = d.color || "#2962ff";
       return `<div class="obj-row ${sel ? "sel" : ""} ${d.hidden ? "muted" : ""}" data-kind="draw" data-i="${idx}">
+        <input type="color" class="obj-color" value="${esc(col)}" title="Change color">
         <span class="obj-name">${esc(label)}${detail ? `<span class="obj-sub">${esc(detail)}</span>` : ""}</span>
         <span class="obj-acts"><button data-act="eye" title="${d.hidden ? "Show" : "Hide"}">${d.hidden ? "🚫" : "👁"}</button><button data-act="del" title="Remove">×</button></span>
       </div>`;
@@ -590,7 +592,19 @@ export function initPanels(app) {
       };
     }
     side.querySelectorAll(".obj-row").forEach((row) => {
+      const colIn = row.querySelector(".obj-color");
+      if (colIn) {
+        colIn.onclick = (e) => e.stopPropagation();
+        colIn.oninput = (e) => {
+          const d = pane.drawings.items[Number(row.dataset.i)];
+          if (!d) return;
+          d.color = e.target.value;
+          pane.drawings.update();
+          app.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+        };
+      }
       row.onclick = (e) => {
+        if (e.target.closest(".obj-color")) return;
         const kind = row.dataset.kind;
         const idx = Number(row.dataset.i);
         const act = e.target.closest("[data-act]")?.dataset.act;
