@@ -1,5 +1,5 @@
 {
-  "name": "quant-terminal",
+  "name": "free-chart",
   "version": "1.0.0",
   "description": "A free, local trading terminal: charts, 50+ indicators, drawings, alerts, screener, heatmap, strategy tester, bar replay and paper trading. Your data, your machine.",
   "type": "module",
