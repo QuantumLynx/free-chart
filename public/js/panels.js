@@ -318,7 +318,7 @@ export function initPanels(app) {
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
     side.innerHTML = `<div class="wl-head"><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlRen" title="Rename this list">Rename</button><button class="btn small" id="wlDel" title="Delete this list">Delete</button></div>
-      <div style="padding:8px;display:flex;gap:6px"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)} (Enter)" style="flex:1;min-width:0"><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
+      <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSel").onchange = (e) => {
       app.state.watchlistShowAll = !e.target.value;
       if (e.target.value) app.state.activeWatchlist = e.target.value;
@@ -361,18 +361,86 @@ export function initPanels(app) {
       app.persist();
       renderWatchlist();
     };
-    $("#wlAdd").onkeydown = async (e) => {
-      if (e.key !== "Enter" || !e.target.value.trim()) return;
+    const wlIn = $("#wlAdd"),
+      wlDrop = $("#wlDrop");
+    let wlRes = [],
+      wlSel = 0,
+      wlTimer;
+    const addToWl = (sym) => {
+      const list = wlSymbols();
+      if (!list.includes(sym)) list.push(sym);
+      wlIn.value = "";
+      wlRes = [];
+      wlDrop.classList.add("hidden");
+      app.persist();
+      drawRows();
+      refreshQuotes();
+    };
+    const drawDrop = () => {
+      if (!wlRes.length) {
+        wlDrop.classList.add("hidden");
+        return;
+      }
+      wlDrop.innerHTML = wlRes
+        .slice(0, 12)
+        .map(
+          (r, i) =>
+            `<div class="item ${i === wlSel ? "sel" : ""}" data-sym="${esc(r.symbol)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(ticker(r.symbol))}</b> <span class="muted">${esc(r.name || "")}</span></span><span class="meta">${esc(r.exchange || r.type || "")}</span></div>`,
+        )
+        .join("");
+      wlDrop.classList.remove("hidden");
+    };
+    wlIn.oninput = () => {
+      clearTimeout(wlTimer);
+      const v = wlIn.value.trim();
+      if (!v) {
+        wlRes = [];
+        return drawDrop();
+      }
+      wlTimer = setTimeout(async () => {
+        try {
+          const res = await api.search(v);
+          if (wlIn.value.trim() === v) {
+            wlRes = res;
+            wlSel = 0;
+            drawDrop();
+          }
+        } catch {
+          wlRes = [];
+          drawDrop();
+        }
+      }, 180);
+    };
+    wlDrop.onmousedown = (e) => {
+      e.preventDefault();
+      const item = e.target.closest("[data-sym]");
+      if (item) addToWl(item.dataset.sym);
+    };
+    wlIn.onblur = () => setTimeout(() => wlDrop.classList.add("hidden"), 120);
+    wlIn.onkeydown = async (e) => {
+      if (e.key === "ArrowDown" && wlRes.length) {
+        wlSel = Math.min(wlSel + 1, Math.min(wlRes.length, 12) - 1);
+        drawDrop();
+        return e.preventDefault();
+      }
+      if (e.key === "ArrowUp" && wlRes.length) {
+        wlSel = Math.max(wlSel - 1, 0);
+        drawDrop();
+        return e.preventDefault();
+      }
+      if (e.key === "Escape") {
+        wlDrop.classList.add("hidden");
+        return;
+      }
+      if (e.key !== "Enter" || !wlIn.value.trim()) return;
+      if (wlRes[wlSel]?.symbol && !wlDrop.classList.contains("hidden")) {
+        return addToWl(wlRes[wlSel].symbol);
+      }
       try {
         const r = await api.get(
-          `/api/resolve?symbol=${encodeURIComponent(e.target.value.trim())}`,
+          `/api/resolve?symbol=${encodeURIComponent(wlIn.value.trim())}`,
         );
-        const list = wlSymbols();
-        if (!list.includes(r.id)) list.push(r.id);
-        e.target.value = "";
-        app.persist();
-        drawRows();
-        refreshQuotes();
+        addToWl(r.id);
       } catch (err) {
         app.toast(err.message, "err");
       }

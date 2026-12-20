@@ -2182,6 +2182,12 @@ body.has-ribbon .main {
 .fin-stats b.up { color: var(--up); }
 .fin-stats b.down { color: var(--down); }
 .fin-stats b.accent { color: #60a5fa; }
+.wl-add-wrap { position: relative; flex: 1; min-width: 0; }
+.wl-add-wrap input { width: 100%; box-sizing: border-box; }
+.wl-drop { position: absolute; left: 0; right: 0; top: 100%; margin-top: 2px; z-index: 30; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; max-height: 220px; overflow-y: auto; box-shadow: 0 8px 20px rgba(0,0,0,0.45); }
+.wl-drop .item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 12px; }
+.wl-drop .item:hover, .wl-drop .item.sel { background: var(--hover); }
+.wl-drop .item .meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
