@@ -1010,9 +1010,26 @@ export function initPanels(app) {
     }
     drawScreener();
   }
+  const VOL_OPTS = [
+    ["", "Any", null],
+    ["u100k", "Under 100K", (v) => v < 1e5],
+    ["u500k", "Under 500K", (v) => v < 5e5],
+    ["u1m", "Under 1M", (v) => v < 1e6],
+    ["u10m", "Under 10M", (v) => v < 1e7],
+    ["u100m", "Under 100M", (v) => v < 1e8],
+    ["o100k", "Over 100K", (v) => v >= 1e5],
+    ["o500k", "Over 500K", (v) => v >= 5e5],
+    ["o1m", "Over 1M", (v) => v >= 1e6],
+    ["o5m", "Over 5M", (v) => v >= 5e6],
+    ["o10m", "Over 10M", (v) => v >= 1e7],
+    ["o20m", "Over 20M", (v) => v >= 2e7],
+    ["o50m", "Over 50M", (v) => v >= 5e7],
+    ["o100m", "Over 100M", (v) => v >= 1e8],
+  ];
   function filtered() {
     const f = sc.filters;
     const term = (f.q || "").toLowerCase();
+    const volFn = VOL_OPTS.find(([k]) => k === (f.vol || ""))?.[2];
     return sc.rows
       .filter(
         (r) =>
@@ -1021,7 +1038,7 @@ export function initPanels(app) {
           (f.maxPrice == null || r.price <= f.maxPrice) &&
           (f.minChg == null || r.changePct >= f.minChg) &&
           (f.maxChg == null || r.changePct <= f.maxChg) &&
-          (f.minVol == null || r.volume >= f.minVol) &&
+          (!volFn || volFn(r.volume || 0)) &&
           (f.minCap == null || (r.marketCap || 0) >= f.minCap * 1e9) &&
           (!f.sector || r.sector === f.sector) &&
           (!sc.scan || sc.scan[r.symbol]?.pass),
@@ -1043,7 +1060,7 @@ export function initPanels(app) {
     bottom.innerHTML = `<div class="pad"><div class="row-flex">
       <label class="field">Market<select id="scU"><option value="crypto">Crypto (USDT pairs)</option><option value="us">US stocks</option><option value="etf">US ETFs</option><option value="india">India (NSE, 100 largest)</option></select></label>
       <label class="field">Search<input data-f="q" value="${esc(sc.filters.q || "")}" style="width:120px"></label>
-      ${n("minPrice", "Price from")}${n("maxPrice", "Price to")}${n("minChg", "Change % from", 70)}${n("maxChg", "Change % to", 70)}${n("minVol", "Min volume", 100)}${["us", "etf"].includes(sc.universe) ? n("minCap", "Min market cap ($B)", 110) : ""}
+      ${n("minPrice", "Price from")}${n("maxPrice", "Price to")}${n("minChg", "Change % from", 70)}${n("maxChg", "Change % to", 70)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Min market cap ($B)", 110) : ""}
       ${sectors.length > 1 ? `<label class="field">Sector<select data-f="sector"><option value="">All</option>${sectors.map((s) => `<option ${s === sc.filters.sector ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       <button class="btn" id="scRefresh" style="align-self:end">Refresh</button></div>
       <div class="row-flex" style="margin-top:8px"><span class="hint-text">Technical filter:</span><div class="rules" id="scRule" style="margin:0">${ruleHtml(sc.rule)}</div><label class="field">On<select id="scTf">${["1h", "4h", "1D", "1W"].map((t) => `<option ${t === sc.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label><button class="btn primary" id="scScan" style="align-self:end">Scan top 100</button>${sc.scan ? '<button class="btn" id="scClear" style="align-self:end">Clear scan</button>' : ""}</div></div>
