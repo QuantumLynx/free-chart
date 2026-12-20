@@ -567,7 +567,7 @@ class App {
         foot: '<button class="btn" data-reset>Defaults</button><button class="btn primary" data-ok>Apply</button>',
       },
     );
-    card.querySelector("[data-ok]").onclick = () => {
+    card.querySelector("[data-ok]").onclick = async () => {
       ind.params = {};
       card.querySelectorAll("[data-k]").forEach((el) => {
         ind.params[el.dataset.k] =
@@ -635,7 +635,7 @@ class App {
       this.persist();
       this.panes.forEach((p) => { p.applyTheme(); p.load({ keepView: true }); });
     };
-    card.querySelector("[data-ok]").onclick = () => {
+    card.querySelector("[data-ok]").onclick = async () => {
       const lookChanged = (v, def) => (v.toLowerCase() === def ? "" : v);
       s.look = {
         up: lookChanged($("#lUp").value, "#089981"),
@@ -718,7 +718,7 @@ class App {
       this.closeModal();
       this.exportCsv();
     };
-    card.querySelector("[data-ok]").onclick = () => {
+    card.querySelector("[data-ok]").onclick = async () => {
       const dec = $("#cDec").value;
       const off = [...card.querySelectorAll("[data-col]")].filter((el) => !el.checked).map((el) => el.dataset.col);
       this.settings.csv = {
