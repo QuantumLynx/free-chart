@@ -2167,6 +2167,14 @@ body.has-ribbon .main {
 .snap-fv > div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 3px; }
 .snap-fv span { color: var(--muted); }
 .snap-fv b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fin-grp { margin-bottom: 12px; }
+.fin-grp-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+.fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
+.fin-leg { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10px; color: var(--muted); }
+.fin-leg span { display: inline-flex; align-items: center; gap: 4px; }
+.fin-leg i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .chart-ctx { position: fixed; z-index: 60; min-width: 140px; padding: 4px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: flex; flex-direction: column; }
 .chart-ctx button { background: none; border: 0; color: var(--text); text-align: left; padding: 6px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; }
 .chart-ctx button:hover { background: var(--hover); }

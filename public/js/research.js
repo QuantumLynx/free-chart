@@ -211,33 +211,93 @@ export async function renderFinancials(el, app, opts = {}) {
   };
   const t = tables[tab][1];
   // revenue and net income bars, oldest first
-  const find = (re) => f.income?.rows.find((r) => re.test(r.label));
-  const rev = find(/^total revenue/i),
-    ni = find(/^net income$/i) || find(/net income/i);
   const toNum = (v) => {
     const str = String(v ?? "").trim(),
       n = parseFloat(str.replace(/[$,()]/g, ""));
     return Number.isFinite(n) ? (str.startsWith("(") ? -Math.abs(n) : n) : null;
   };
-  let bars = "";
-  if (rev && f.income) {
-    const periods = f.income.periods
-      .map((p, k) => ({
-        p,
-        r: toNum(rev.values[k]),
-        n: ni ? toNum(ni.values[k]) : null,
-      }))
-      .reverse();
-    const max = Math.max(...periods.map((x) => Math.abs(x.r || 0)), 1);
-    const money = (v) => (v == null ? "—" : `$${(v / 1e6).toFixed(1)}B`);
-    bars = `<div class="fin-bars">${periods.map((x) => `<div class="fin-col"><div class="fin-stack"><div class="fin-bar rev" style="height:${(Math.abs(x.r || 0) / max) * 100}%" title="Revenue ${money(x.r)}"></div><div class="fin-bar ni ${x.n < 0 ? "neg" : ""}" style="height:${(Math.abs(x.n || 0) / max) * 100}%" title="Net income ${money(x.n)}"></div></div><div class="sub">${esc(x.p)}</div><div class="sub">${money(x.r)} · ${money(x.n)}</div></div>`).join("")}</div><div class="hint-text">Blue: revenue. Green: net income.</div>`;
-  }
+  const money = (v) => {
+    if (v == null || !Number.isFinite(v)) return "—";
+    const a = Math.abs(v);
+    if (a >= 1e6) return `$${(v / 1e6).toFixed(1)}B`;
+    if (a >= 1e3) return `$${(v / 1e3).toFixed(0)}M`;
+    return `$${v.toFixed(0)}K`;
+  };
+  const findRow = (tbl, re) => tbl?.rows?.find((r) => re.test(r.label));
+  const buildMiniChart = (title, tbl, specs) => {
+    if (!tbl?.periods?.length) return "";
+    const rows = specs.map(([re, label, color]) => ({ row: findRow(tbl, re), label, color })).filter((x) => x.row);
+    if (!rows.length) return "";
+    const periods = tbl.periods.map((p, k) => ({
+      p: p.slice(0, 7),
+      vals: rows.map((x) => toNum(x.row.values[k])),
+    })).reverse();
+    const max = Math.max(...periods.flatMap((x) => x.vals.map((v) => Math.abs(v || 0))), 1);
+    const colsHtml = periods.map((x) => {
+      const barsHtml = x.vals.map((v, idx) => {
+        const h = Math.max(2, (Math.abs(v || 0) / max) * 100);
+        const col = v != null && v < 0 ? "#ef5350" : rows[idx].color;
+        return `<div class="fin-bar" style="height:${h}%;background:${col}" title="${esc(rows[idx].label)} ${money(v)}"></div>`;
+      }).join("");
+      const subVals = x.vals.slice(0, 2).map(money).join(" · ");
+      return `<div class="fin-col"><div class="fin-stack">${barsHtml}</div><div class="sub">${esc(x.p)}</div><div class="sub">${subVals}</div></div>`;
+    }).join("");
+    const leg = rows.map((x) => `<span><i style="background:${x.color}"></i>${esc(x.label)}</span>`).join("");
+    return `<div class="fin-chart-box"><div class="fin-chart-head"><b>${esc(title)}</b><div class="fin-leg">${leg}</div></div><div class="fin-bars">${colsHtml}</div></div>`;
+  };
+
+  const chartsHtml = [
+    buildMiniChart("Revenue, Gross Profit & Net Income", f.income, [
+      [/^total revenue/i, "Revenue", "#3b82f6"],
+      [/^gross profit/i, "Gross Profit", "#06b6d4"],
+      [/^net income/i, "Net Income", "#26a69a"],
+    ]),
+    buildMiniChart("Cash Flow & Free Cash Flow", f.cashflow, [
+      [/^operating cash flow/i, "Operating CF", "#3b82f6"],
+      [/^capital expenditures/i, "CapEx", "#ef5350"],
+      [/^free cash flow/i, "Free CF", "#26a69a"],
+    ]),
+    buildMiniChart("Balance Sheet (Assets vs. Liabilities & Equity)", f.balance, [
+      [/^total assets/i, "Assets", "#3b82f6"],
+      [/^total liabilities/i, "Liabilities", "#f59e0b"],
+      [/equity/i, "Equity", "#26a69a"],
+    ]),
+  ].filter(Boolean).join("");
+
+  const allStats = new Map();
+  for (const x of f.stats || []) allStats.set(x.label, x.value);
+  for (const r of f.ratios?.rows || []) if (!allStats.has(r.label) && r.values?.[0]) allStats.set(r.label, r.values[0]);
+
+  const groups = [
+    ["Valuation", ["Market Cap", "P/E Ratio", "P/E (Trailing)", "Forward P/E", "P/E (Forward)", "PEG", "P/S", "Price / Sales", "P/B", "Price / Book", "Target Price"]],
+    ["Profitability", ["Gross Margin", "Operating Margin", "Profit Margin", "ROE", "Return on Equity", "ROA", "Return on Assets", "ROIC"]],
+    ["Growth & Ownership", ["Revenue (TTM)", "EPS (TTM)", "EPS Q/Q", "Sales Q/Q", "EPS Next Y", "Insider Own", "Inst Own", "Short Float"]],
+    ["Risk & Technicals", ["Beta", "Debt/Eq", "Debt / Equity", "Current Ratio", "52W High", "52W Low", "Dividend Yield", "ATR (14)", "RSI (14)"]],
+  ];
+  const used = new Set();
+  const groupHtml = groups.map(([title, keys]) => {
+    const items = [];
+    for (const k of keys) {
+      if (allStats.has(k) && !used.has(k)) {
+        used.add(k);
+        items.push([k, allStats.get(k)]);
+      }
+    }
+    if (!items.length) return "";
+    return `<div class="fin-grp"><div class="fin-grp-title">${esc(title)}</div><div class="fin-stats">${items.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>`;
+  }).filter(Boolean).join("");
+
+  const rest = [...allStats.entries()].filter(([k]) => !used.has(k) && k !== "Sector" && k !== "Industry");
+  const companyMeta = [allStats.get("Sector"), allStats.get("Industry")].filter(Boolean).join(" • ");
+
   el.innerHTML = `<div class="tester"><div class="left">
-      <h4 style="margin-top:0">${esc(ticker(sym))} key stats</h4>
-      <div class="fin-stats">${f.stats.map((x) => `<div><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>
-      ${f.nextEarnings ? `<p class="hint-text">${esc(f.nextEarnings)}</p>` : ""}
-      ${bars}
+      <h4 style="margin-top:0">${esc(ticker(sym))} fundamentals</h4>
+      ${companyMeta ? `<p class="hint-text" style="margin-top:-4px">${esc(companyMeta)}</p>` : ""}
+      ${f.nextEarnings ? `<p class="hint-text">Next earnings: <b>${esc(f.nextEarnings)}</b></p>` : ""}
+      ${groupHtml || `<div class="fin-stats">${f.stats.map((x) => `<div><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`}
+      ${rest.length ? `<div class="fin-grp"><div class="fin-grp-title">Other</div><div class="fin-stats">${rest.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
     </div><div class="right">
+      ${chartsHtml ? `<div class="fin-charts-grid">${chartsHtml}</div>` : ""}
       <div class="row-flex">${Object.entries(tables)
         .map(
           ([k, [label, tb]]) =>
