@@ -1040,6 +1040,7 @@ export function initPanels(app) {
           (f.maxChg == null || r.changePct <= f.maxChg) &&
           (!volFn || volFn(r.volume || 0)) &&
           (f.minCap == null || (r.marketCap || 0) >= f.minCap * 1e9) &&
+          (f.minRelVol == null || (r.relVol || 0) >= f.minRelVol) &&
           (!f.sector || r.sector === f.sector) &&
           (!sc.scan || sc.scan[r.symbol]?.pass),
       )
@@ -1055,12 +1056,13 @@ export function initPanels(app) {
     const sectors = [
       ...new Set(sc.rows.map((r) => r.sector).filter(Boolean)),
     ].sort();
+    const hasRich = sc.rows.some((r) => r.relVol != null || r.pe != null);
     const n = (k, label, w = 80) =>
       `<label class="field">${label}<input data-f="${k}" type="number" step="any" style="width:${w}px" value="${sc.filters[k] ?? ""}"></label>`;
     bottom.innerHTML = `<div class="pad"><div class="row-flex">
       <label class="field">Market<select id="scU"><option value="crypto">Crypto (USDT pairs)</option><option value="us">US stocks</option><option value="etf">US ETFs</option><option value="india">India (NSE, 100 largest)</option></select></label>
       <label class="field">Search<input data-f="q" value="${esc(sc.filters.q || "")}" style="width:120px"></label>
-      ${n("minPrice", "Price from")}${n("maxPrice", "Price to")}${n("minChg", "Change % from", 70)}${n("maxChg", "Change % to", 70)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Min market cap ($B)", 110) : ""}
+      ${n("minPrice", "Price from")}${n("maxPrice", "Price to")}${n("minChg", "Change % from", 70)}${n("maxChg", "Change % to", 70)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Min market cap ($B)", 110) : ""}${hasRich ? `<label class="field">Rel Vol<select data-f="minRelVol"><option value="">Any</option><option value="1.5" ${sc.filters.minRelVol === 1.5 ? "selected" : ""}>&gt; 1.5x</option><option value="2" ${sc.filters.minRelVol === 2 ? "selected" : ""}>&gt; 2x</option><option value="3" ${sc.filters.minRelVol === 3 ? "selected" : ""}>&gt; 3x</option></select></label>` : ""}
       ${sectors.length > 1 ? `<label class="field">Sector<select data-f="sector"><option value="">All</option>${sectors.map((s) => `<option ${s === sc.filters.sector ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       <button class="btn" id="scRefresh" style="align-self:end">Refresh</button></div>
       <div class="row-flex" style="margin-top:8px"><span class="hint-text">Technical filter:</span><div class="rules" id="scRule" style="margin:0">${ruleHtml(sc.rule)}</div><label class="field">On<select id="scTf">${["1h", "4h", "1D", "1W"].map((t) => `<option ${t === sc.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label><button class="btn primary" id="scScan" style="align-self:end">Scan top 100</button>${sc.scan ? '<button class="btn" id="scClear" style="align-self:end">Clear scan</button>' : ""}</div></div>
@@ -1076,7 +1078,7 @@ export function initPanels(app) {
       el.oninput = () => {
         const v = el.value.trim();
         sc.filters[el.dataset.f] =
-          v === "" ? null : el.type === "number" ? Number(v) : v;
+          v === "" ? null : (el.type === "number" || el.dataset.f === "minRelVol") ? Number(v) : v;
         drawScreener();
       };
     });
@@ -1123,6 +1125,7 @@ export function initPanels(app) {
     const box = $("#scTable");
     if (!box) return;
     const rows = filtered();
+    const hasRich = sc.rows.some((r) => r.relVol != null || r.pe != null);
     const cols = [
       ["ticker", "Symbol"],
       ["name", "Name"],
@@ -1130,13 +1133,14 @@ export function initPanels(app) {
       ["changePct", "Change %"],
       ["volume", sc.universe === "crypto" ? "Volume (USDT)" : "Volume"],
       ...(["us", "etf"].includes(sc.universe) ? [["marketCap", "Market cap"]] : []),
+      ...(hasRich ? [["relVol", "Rel Vol"], ["pe", "P/E"], ["peg", "PEG"], ["shortFloat", "Short %"], ["rsi", "RSI (14)"]] : []),
       ...(sc.universe !== "crypto" ? [["sector", "Sector"]] : []),
     ];
     box.innerHTML = `<table class="t"><thead><tr>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === "name" || k === "sector" ? "l" : ""}">${l}${sc.sort === k ? (sc.dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>${rows
       .slice(0, 500)
       .map(
         (r) =>
-          `<tr data-s="${esc(r.symbol)}"><td><b>${esc(r.ticker)}</b></td><td class="l muted">${esc((r.name || "").slice(0, 40))}</td><td>${fmtPrice(r.price)}</td><td class="${r.changePct >= 0 ? "up" : "down"}">${fmtPct(r.changePct)}</td><td>${fmtNum(r.volume, 0)}</td>${["us", "etf"].includes(sc.universe) ? `<td>${r.marketCap ? fmtNum(r.marketCap, 0) : "—"}</td>` : ""}${sc.universe !== "crypto" ? `<td class="l muted">${esc(r.sector)}</td>` : ""}</tr>`,
+          `<tr data-s="${esc(r.symbol)}"><td><b>${esc(r.ticker)}</b></td><td class="l muted">${esc((r.name || "").slice(0, 40))}</td><td>${fmtPrice(r.price)}</td><td class="${r.changePct >= 0 ? "up" : "down"}">${fmtPct(r.changePct)}</td><td>${fmtNum(r.volume, 0)}</td>${["us", "etf"].includes(sc.universe) ? `<td>${r.marketCap ? fmtNum(r.marketCap, 0) : "—"}</td>` : ""}${hasRich ? `<td>${r.relVol != null ? `${r.relVol.toFixed(2)}x` : "—"}</td><td>${r.pe != null ? r.pe.toFixed(1) : "—"}</td><td>${r.peg != null ? r.peg.toFixed(2) : "—"}</td><td>${r.shortFloat != null ? `${r.shortFloat.toFixed(1)}%` : "—"}</td><td>${r.rsi != null ? r.rsi.toFixed(1) : "—"}</td>` : ""}${sc.universe !== "crypto" ? `<td class="l muted">${esc(r.sector)}</td>` : ""}</tr>`,
       )
       .join(
         "",
@@ -1898,6 +1902,13 @@ export function initPanels(app) {
            }).join("")}</div>`
         : "";
 
+      const analystHtml = s.analyst && (s.analyst.label || s.analyst.target)
+        ? `<div class="fin-earn-pill" style="margin:6px 0 8px">${s.analyst.label ? `<b>${esc(s.analyst.label)}</b> (${esc(s.analyst.recom)})` : ""}${s.analyst.target ? `${s.analyst.label ? " · " : ""}Target <b>${fmtPrice(s.analyst.target)}</b>${s.analyst.upsidePct != null ? ` <span class="${s.analyst.upsidePct >= 0 ? "up" : "down"}">(${s.analyst.upsidePct >= 0 ? "+" : ""}${s.analyst.upsidePct.toFixed(1)}%)</span>` : ""}` : ""}</div>`
+        : "";
+      const techHtml = (s.technicals || []).length
+        ? `<div class="snap-section-title">Technicals (Finviz)</div>
+           <div class="snap-fv">${s.technicals.map((x) => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`
+        : "";
       const fvHtml = (s.finvizStats || []).length
         ? `<div class="snap-section-title">Fundamentals (Finviz)</div>
            <div class="snap-fv">${s.finvizStats.map((x) => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`
@@ -1913,8 +1924,9 @@ export function initPanels(app) {
           ${chgStr ? `<span class="snap-chg ${cls}">${esc(chgStr)}</span>` : ""}
         </div>
         <div class="snap-status"><span class="snap-dot ${isOpen ? "open" : ""}"></span><span>${esc(statusText)}${timeStr ? ` · ${esc(timeStr)}` : ""}</span></div>
+        ${analystHtml}
         ${s.volume != null || s.avgVolume != null ? `<div class="snap-block">
-          <div class="snap-labels"><span>Volume</span><span>Avg. volume (30D)</span></div>
+          <div class="snap-labels"><span>Volume${s.relVol ? ` · Rel ${esc(s.relVol)}x` : ""}</span><span>${s.gap ? `Gap ${esc(s.gap)} · ` : ""}Avg. (30D)</span></div>
           <div class="snap-vals"><span>${fmtNum(s.volume)}</span><span>${fmtNum(s.avgVolume)}</span></div>
           <div class="snap-vol-bar"><div class="snap-vol-a" style="width:${volPct.toFixed(1)}%"></div><div class="snap-vol-b"></div></div>
         </div>` : ""}
@@ -1928,6 +1940,7 @@ export function initPanels(app) {
         </div>` : ""}
         ${incHtml}
         ${perfHtml}
+        ${techHtml}
         ${fvHtml}
       </div>`;
       const moreBtn = $("#snapMoreFin");
