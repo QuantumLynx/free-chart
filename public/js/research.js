@@ -216,12 +216,18 @@ export async function renderFinancials(el, app, opts = {}) {
       n = parseFloat(str.replace(/[$,()]/g, ""));
     return Number.isFinite(n) ? (str.startsWith("(") ? -Math.abs(n) : n) : null;
   };
-  const money = (v) => {
+  const money = (v, d = 1) => {
     if (v == null || !Number.isFinite(v)) return "—";
     const a = Math.abs(v);
-    if (a >= 1e6) return `$${(v / 1e6).toFixed(1)}B`;
-    if (a >= 1e3) return `$${(v / 1e3).toFixed(0)}M`;
-    return `$${v.toFixed(0)}K`;
+    const sign = v < 0 ? "-" : "";
+    if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(d)}B`;
+    if (a >= 1e3) return `${sign}$${(a / 1e3).toFixed(d === 2 ? 1 : 0)}M`;
+    return `${sign}$${a.toFixed(0)}K`;
+  };
+  const fmtCell = (v) => {
+    if (tab === "ratios" || v === "—") return esc(v);
+    const n = toNum(v);
+    return n == null ? esc(v) : esc(money(n, 2));
   };
   const findRow = (tbl, re) => tbl?.rows?.find((r) => re.test(r.label));
   const buildMiniChart = (title, tbl, specs) => {
@@ -329,7 +335,7 @@ export async function renderFinancials(el, app, opts = {}) {
         .join(
           "",
         )}<span class="spacer"></span><select class="in" data-freq><option value="annual">Annual</option><option value="quarterly">Quarterly</option></select></div>
-      ${t ? `<table class="t"><thead><tr><th class="l"></th>${t.periods.map((p) => `<th>${esc(p)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr><td class="l">${esc(r.label)}</td>${r.values.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : '<p class="hint-text">Not available for this company.</p>'}
+      ${t ? `<table class="t"><thead><tr><th class="l"></th>${t.periods.map((p) => `<th>${esc(p)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr><td class="l">${esc(r.label)}</td>${r.values.map((v) => `<td>${fmtCell(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : '<p class="hint-text">Not available for this company.</p>'}
       <p class="hint-text">${esc(f.note)} Source: ${esc(f.source || "Nasdaq")}.</p>
     </div></div>`;
   el.querySelector("[data-freq]").value = freq;
