@@ -14,6 +14,7 @@ import { mountPtqCheck, renderPtqTab } from "./ptq.js";
 import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
+import { TOOL_BY_ID } from "./drawings.js";
 import { moveSymbol, shownLists, sortSymbols, SORTS } from "./watchlist.js";
 import { syncBrackets } from "./paper.js";
 import {
@@ -288,6 +289,7 @@ export function initPanels(app) {
     ({
       watchlist: renderWatchlist,
       alerts: renderAlerts,
+      objects: renderObjects,
     })[sideTab]();
   const renderSideLower = () =>
     ({
@@ -542,6 +544,94 @@ export function initPanels(app) {
   }
   setInterval(refreshQuotes, 5000);
   refreshQuotes();
+
+  // ======================= OBJECTS =======================
+  function renderObjects() {
+    const pane = app.active;
+    if (!pane) {
+      side.innerHTML = '<div class="pad hint-text">Open a chart to manage drawings and indicators.</div>';
+      return;
+    }
+    const items = pane.drawings?.items || [];
+    const inds = pane.cfg?.indicators || [];
+    const symLabel = `${ticker(pane.cfg.symbol)} · ${exchange(pane.cfg.symbol)}, ${pane.cfg.tf}`;
+    const drawRows = items.map((d, idx) => {
+      const def = TOOL_BY_ID[d.type];
+      const label = def?.name || d.type;
+      const detail = d.text
+        ? d.text.slice(0, 20)
+        : (d.type === "hline" || d.type === "hray") && d.points?.[0]?.price != null
+          ? fmtPrice(d.points[0].price)
+          : "";
+      const sel = pane.drawings.selected === d;
+      return `<div class="obj-row ${sel ? "sel" : ""} ${d.hidden ? "muted" : ""}" data-kind="draw" data-i="${idx}">
+        <span class="obj-name">${esc(label)}${detail ? `<span class="obj-sub">${esc(detail)}</span>` : ""}</span>
+        <span class="obj-acts"><button data-act="eye" title="${d.hidden ? "Show" : "Hide"}">${d.hidden ? "🚫" : "👁"}</button><button data-act="del" title="Remove">×</button></span>
+      </div>`;
+    }).join("");
+    const indRows = inds.map((ind, idx) => {
+      const def = BY_ID[ind.id];
+      const label = def?.name || ind.id;
+      return `<div class="obj-row ${ind.hidden ? "muted" : ""}" data-kind="ind" data-i="${idx}">
+        <span class="obj-name">${esc(label)}</span>
+        <span class="obj-acts"><button data-act="eye" title="${ind.hidden ? "Show" : "Hide"}">${ind.hidden ? "🚫" : "👁"}</button><button data-act="del" title="Remove">×</button></span>
+      </div>`;
+    }).join("");
+    side.innerHTML = `<div class="obj-head"><span>${esc(symLabel)}</span>${items.length ? '<button class="btn small" id="objClear">Clear drawings</button>' : ""}</div>
+      <div class="obj-sec">Drawings (${items.length})</div>
+      ${drawRows || '<div class="pad hint-text">No drawings on this chart.</div>'}
+      <div class="obj-sec">Indicators (${inds.length})</div>
+      ${indRows || '<div class="pad hint-text">No indicators on this chart.</div>'}`;
+    const clr = $("#objClear");
+    if (clr) {
+      clr.onclick = () => {
+        pane.clearDrawings();
+        renderObjects();
+      };
+    }
+    side.querySelectorAll(".obj-row").forEach((row) => {
+      row.onclick = (e) => {
+        const kind = row.dataset.kind;
+        const idx = Number(row.dataset.i);
+        const act = e.target.closest("[data-act]")?.dataset.act;
+        if (kind === "draw") {
+          const d = pane.drawings.items[idx];
+          if (!d) return;
+          if (act === "eye") {
+            d.hidden = !d.hidden;
+            if (d.hidden && pane.drawings.selected === d) pane.drawings.selected = null;
+            pane.drawings.update();
+            app.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+          } else if (act === "del") {
+            if (pane.drawings.selected === d) pane.drawings.selected = null;
+            pane.drawings.items.splice(idx, 1);
+            pane.drawings.update();
+            app.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+          } else {
+            pane.drawings.selected = d;
+            pane.drawings.update();
+            renderObjects();
+          }
+        } else if (kind === "ind") {
+          const ind = pane.cfg.indicators[idx];
+          if (!ind) return;
+          if (act === "eye") {
+            ind.hidden = !ind.hidden;
+            app.persist();
+            pane.renderIndicators();
+            pane.updateLegend();
+            renderObjects();
+          } else if (act === "del") {
+            pane.cfg.indicators.splice(idx, 1);
+            app.persist();
+            pane.renderIndicators();
+            pane.updateLegend();
+            renderObjects();
+          }
+        }
+      };
+    });
+  }
 
   // ======================= ALERTS =======================
   async function renderAlerts() {
@@ -2022,9 +2112,13 @@ export function initPanels(app) {
   // ---------- hooks for the app ----------
   P.showBottom = showBottom;
   P.openAlertDialog = openAlertDialog;
+  P.onObjectsChange = () => {
+    if (sideTab === "objects") renderObjects();
+  };
   let lastSymbol = null;
   P.onActiveChange = () => {
     if (sideTab === "watchlist") drawRows();
+    if (sideTab === "objects") renderObjects();
     const sym = app.active?.cfg.symbol;
     if (sym !== lastSymbol) {
       lastSymbol = sym;

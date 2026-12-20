@@ -175,6 +175,7 @@ export class DrawingLayer {
   }
 
   drawOne(ctx, size, d, active) {
+    if (d.hidden) return;
     const pts = d.points.map((p) => ({
       x: this.x(p.time),
       y: this.y(p.price),
@@ -400,6 +401,7 @@ export class DrawingLayer {
       return Math.hypot(x - (p.x + t * dx), y - (p.y + t * dy));
     };
     for (const d of this.items) {
+      if (d.hidden) continue;
       const pts = d.points.map((p) => ({
         x: this.x(p.time),
         y: this.y(p.price),

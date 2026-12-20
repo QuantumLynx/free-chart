@@ -107,19 +107,21 @@ class App {
   }
   saveDrawings(symbol, items) {
     this.state.drawings[symbol] = items.map(
-      ({ id, type, points, text, color, rr }) => ({
+      ({ id, type, points, text, color, rr, hidden }) => ({
         id,
         type,
         points,
         text,
         color,
         rr,
+        ...(hidden ? { hidden: true } : {}),
       }),
     );
     for (const p of this.panes)
       if (p.cfg.symbol === symbol && p.drawings.items !== items)
         p.drawings.setItems(this.getDrawings(symbol));
     this.persist();
+    this.panels?.onObjectsChange?.();
   }
 
   // ---------- custom indicators ----------

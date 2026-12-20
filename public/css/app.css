@@ -2188,6 +2188,17 @@ body.has-ribbon .main {
 .wl-drop .item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 12px; }
 .wl-drop .item:hover, .wl-drop .item.sel { background: var(--hover); }
 .wl-drop .item .meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.obj-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; }
+.obj-sec { padding: 8px 10px 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.obj-row { display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+.obj-row:hover { background: var(--hover); }
+.obj-row.sel { background: rgba(59, 130, 246, 0.14); }
+.obj-row.muted { opacity: 0.48; }
+.obj-row .obj-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obj-row .obj-sub { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.obj-row .obj-acts { display: flex; gap: 2px; }
+.obj-row .obj-acts button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 4px; font-size: 12px; line-height: 1; }
+.obj-row .obj-acts button:hover { color: var(--text); background: rgba(255,255,255,0.08); }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
