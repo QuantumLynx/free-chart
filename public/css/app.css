@@ -2405,6 +2405,11 @@ body.has-ribbon .main {
 .snap-chg.up { color: var(--up); }
 .snap-chg.down { color: var(--down); }
 .snap-status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin: 4px 0 12px; }
+.snap-ext { margin: -4px 0 12px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.snap-ext-price { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.snap-ext-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.snap-ext-badge.pre { color: #f59e0b; font-weight: 600; }
+.snap-ext-badge.post { color: #60a5fa; font-weight: 600; }
 .snap-dot { width: 7px; height: 4px; border-radius: 2px; background: var(--muted); display: inline-block; }
 .snap-dot.open { background: var(--up); }
 .snap-block { margin-top: 12px; }

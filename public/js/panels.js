@@ -2816,6 +2816,24 @@ export function initPanels(app) {
            <div class="snap-fv">${s.finvizStats.map((x) => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>`
         : "";
 
+      const ext = s.extended;
+      const extCls = ext && (ext.change ?? 0) >= 0 ? "up" : "down";
+      const extSign = ext && (ext.change ?? 0) >= 0 ? "+" : "";
+      const extChgStr = ext && ext.change != null
+        ? `${extSign}${ext.change.toFixed(2)} ${ext.changePct != null ? `(${extSign}${ext.changePct.toFixed(2)}%)` : ""}`
+        : "";
+      const extTime = ext?.time ? new Date(ext.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      const extHtml = ext && ext.price != null
+        ? `<div class="snap-ext">
+            <div class="snap-price-row">
+              <span class="snap-ext-price">${fmtPrice(ext.price)}</span>
+              <span class="snap-cur">${esc(s.currency)}</span>
+              ${extChgStr ? `<span class="snap-chg ${extCls}">${esc(extChgStr)}</span>` : ""}
+            </div>
+            <div class="snap-ext-status"><span class="snap-ext-badge ${ext.session}">${ext.session === "pre" ? "☀ Pre-market" : "☾ Post-market"}</span>${extTime ? `<span>Last update at ${esc(extTime)}</span>` : ""}</div>
+          </div>`
+        : "";
+
       sideLower.innerHTML = `<div class="snap-card">
         <div class="snap-head"><span class="snap-badge">${initials}</span><span class="snap-sym">${esc(s.ticker)}</span></div>
         <div class="snap-sub">${esc(exchLine)}</div>
@@ -2826,6 +2844,7 @@ export function initPanels(app) {
           ${chgStr ? `<span class="snap-chg ${cls}">${esc(chgStr)}</span>` : ""}
         </div>
         <div class="snap-status"><span class="snap-dot ${isOpen ? "open" : ""}"></span><span>${esc(statusText)}${timeStr ? ` · ${esc(timeStr)}` : ""}</span></div>
+        ${extHtml}
         ${analystHtml}
         ${s.volume != null || s.avgVolume != null ? `<div class="snap-block">
           <div class="snap-labels"><span>Volume${s.relVol ? ` · Rel ${esc(s.relVol)}x` : ""}</span><span>${s.gap ? `Gap ${esc(s.gap)} · ` : ""}Avg. (30D)</span></div>
