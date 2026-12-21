@@ -951,6 +951,21 @@ table.t tbody tr:hover {
   align-items: flex-start;
   gap: 12px;
 }
+.pf-top-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-fv-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pf-fv-in {
+  width: 170px;
+  font-size: 12px;
+  padding: 5px 8px;
+}
 .pf-title-row {
   display: flex;
   align-items: center;
