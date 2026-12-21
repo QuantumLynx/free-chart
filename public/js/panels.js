@@ -224,6 +224,32 @@ export function initPanels(app) {
   makeResizable($(".side-lower"), $(".side"), { axis: "y", key: "qt-side-lower-height", limits: { min: 100, keepChart: 120, fallback: 280 } });
 
   // ---------- tabs ----------
+  const sideEl = document.querySelector(".side");
+  const sideBtn = $("#sideToggle");
+  try {
+    if (localStorage.getItem("qt_side_hidden") === "1") sideEl?.classList.add("hidden");
+  } catch { /* storage off */ }
+  const syncSideBtn = () => {
+    const open = sideEl && !sideEl.classList.contains("hidden");
+    if (sideBtn) sideBtn.classList.toggle("active", Boolean(open));
+    document.querySelectorAll("#sideRail button[data-tab]").forEach((b) =>
+      b.classList.toggle("active", Boolean(open && b.dataset.tab === sideTab)),
+    );
+    document.querySelectorAll("#sideRail button[data-lower]").forEach((b) =>
+      b.classList.toggle("active", Boolean(open && b.dataset.lower === sideLowerTab)),
+    );
+  };
+  const setSideOpen = (open) => {
+    if (!sideEl) return;
+    sideEl.classList.toggle("hidden", !open);
+    try { localStorage.setItem("qt_side_hidden", open ? "0" : "1"); } catch { /* storage off */ }
+    syncSideBtn();
+    window.dispatchEvent(new Event("resize"));
+  };
+  syncSideBtn();
+  if (sideBtn && sideEl) {
+    sideBtn.onclick = () => setSideOpen(sideEl.classList.contains("hidden"));
+  }
   $("#sideTabs").onclick = (e) => {
     const t = e.target.dataset.tab;
     if (t) showSide(t);
@@ -231,6 +257,23 @@ export function initPanels(app) {
   $("#sideLowerTabs").onclick = (e) => {
     const t = e.target.dataset.tab;
     if (t) showSideLower(t);
+  };
+  $("#sideRail").onclick = (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const t = btn.dataset.tab;
+    const l = btn.dataset.lower;
+    const isOpen = sideEl && !sideEl.classList.contains("hidden");
+    if (t) {
+      if (isOpen && t === sideTab) return setSideOpen(false);
+      if (!isOpen) setSideOpen(true);
+      return showSide(t);
+    }
+    if (l) {
+      if (isOpen && l === sideLowerTab) return setSideOpen(false);
+      if (!isOpen) setSideOpen(true);
+      return showSideLower(l);
+    }
   };
   $("#bottomTabs").onclick = (e) => {
     const t = e.target.closest("[data-tab]")?.dataset.tab;
@@ -240,37 +283,24 @@ export function initPanels(app) {
     bottomEl.classList.toggle("collapsed");
     if (!bottomEl.classList.contains("collapsed")) renderBottom();
   };
-  const sideEl = document.querySelector(".side");
-  const sideBtn = $("#sideToggle");
-  try {
-    if (localStorage.getItem("qt_side_hidden") === "1") sideEl?.classList.add("hidden");
-  } catch { /* storage off */ }
-  const syncSideBtn = () => {
-    if (sideBtn && sideEl) sideBtn.classList.toggle("active", !sideEl.classList.contains("hidden"));
-  };
-  syncSideBtn();
-  if (sideBtn && sideEl) {
-    sideBtn.onclick = () => {
-      const hidden = sideEl.classList.toggle("hidden");
-      try { localStorage.setItem("qt_side_hidden", hidden ? "1" : "0"); } catch { /* storage off */ }
-      syncSideBtn();
-      window.dispatchEvent(new Event("resize"));
-    };
-  }
 
   function showSide(t) {
     if (t === "calendar" || t === "news") return showSideLower(t);
     sideTab = t;
+    if (sideEl?.classList.contains("hidden")) setSideOpen(true);
     document
       .querySelectorAll("#sideTabs button")
       .forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+    syncSideBtn();
     renderSide();
   }
   function showSideLower(t) {
     sideLowerTab = t;
+    if (sideEl?.classList.contains("hidden")) setSideOpen(true);
     document
       .querySelectorAll("#sideLowerTabs button")
       .forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+    syncSideBtn();
     renderSideLower();
   }
   function showBottom(t, toggle = false) {

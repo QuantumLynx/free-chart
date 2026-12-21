@@ -360,6 +360,61 @@ select.tb option {
   flex: 1 1 0;
 }
 
+.side-upper > .tabs {
+  display: none;
+}
+
+.sidebar-rail {
+  width: 44px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+  gap: 4px;
+  flex: none;
+  background: var(--bg);
+}
+
+.sidebar-rail button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.sidebar-rail button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sidebar-rail button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.sidebar-rail button.active {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.sidebar-rail hr {
+  width: 24px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
 .side-lower {
   position: relative;
   flex: none;
