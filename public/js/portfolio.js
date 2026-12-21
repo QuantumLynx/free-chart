@@ -704,17 +704,15 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
       if (sIn) sIn.oninput = () => { searchFilter = sIn.value; renderHoldings(); };
       container.querySelector("#pfColsBtn").onclick = (ev) => {
         ev.stopPropagation();
-        document.querySelector(".pf-col-pop")?.remove();
-        const r = ev.currentTarget.getBoundingClientRect();
+        const existing = container.querySelector(".pf-col-pop");
+        if (existing) { existing.remove(); return; }
         const pop = document.createElement("div");
         pop.className = "pf-col-pop";
-        pop.style.top = `${r.bottom + 6}px`;
-        pop.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
         pop.innerHTML = `<div class="pf-col-pop-h">CUSTOMIZE COLUMNS</div>
           ${PF_COL_DEFS.map(([k, lbl]) => `<label class="wl-col-opt"><input type="checkbox" data-pcol="${k}" ${cols[k] ? "checked" : ""}><span>${esc(lbl)}</span></label>`).join("")}`;
-        document.body.appendChild(pop);
+        container.querySelector(".pf-tools").appendChild(pop);
         const close = (e2) => {
-          if (e2 && pop.contains(e2.target)) return;
+          if (e2 && (pop.contains(e2.target) || e2.target.closest("#pfColsBtn"))) return;
           pop.remove();
           window.removeEventListener("mousedown", close, true);
         };
