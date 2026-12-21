@@ -389,6 +389,38 @@ async function handle(req, res) {
           outputs: (d.outputs || []).map((o) => o.key),
         })),
       );
+    if (p === "/api/watchlist/import-tv" && req.method === "POST") {
+      const body = await readBody(req, 64e3);
+      let u;
+      try { u = new URL(String(body?.url || "").trim()); } catch { u = null; }
+      if (!u || u.protocol !== "https:" || !/(^|\.)tradingview\.com$/i.test(u.hostname) || !/^\/watchlists\/\d+/i.test(u.pathname))
+        return send(res, 400, { error: "Enter a valid public TradingView watchlist URL (https://www.tradingview.com/watchlists/...)." });
+      const r = await fetch(u.toString(), { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return send(res, 502, { error: `TradingView returned HTTP ${r.status}` });
+      const html = await r.text();
+      const symMatch = html.match(/"symbols"\s*:\s*(\[[^\]]*\])/);
+      if (!symMatch) return send(res, 404, { error: "Could not find symbols in that watchlist (make sure it is shared publicly)." });
+      const rawSyms = JSON.parse(symMatch[1]);
+      const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+      const name = (titleMatch?.[1] || "TradingView").replace(/\s*[—–-]\s*TradingView.*$/i, "").trim() || "TradingView";
+      const US_EX = new Set(["NYSE", "NASDAQ", "AMEX", "ARCA", "BATS", "OTC"]);
+      const symbols = [];
+      for (const s of rawSyms) {
+        const str = String(s || "").trim();
+        if (!str) continue;
+        if (str.startsWith("###")) { symbols.push(str); continue; }
+        const parts = str.split(":");
+        if (parts.length === 2 && US_EX.has(parts[0].toUpperCase())) {
+          symbols.push(`US:${parts[1].toUpperCase()}`);
+        } else {
+          try {
+            const resSym = await data.resolve(parts.length === 2 ? parts[1] : str);
+            symbols.push(resSym.id);
+          } catch { /* skip unsupported symbol */ }
+        }
+      }
+      return send(res, 200, { name, symbols: [...new Set(symbols)] });
+    }
     if (p === "/api/state") {
       if (req.method === "GET") return send(res, 200, store.read("state", {}));
       if (req.method === "PUT") {

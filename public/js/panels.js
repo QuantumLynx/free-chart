@@ -464,6 +464,7 @@ export function initPanels(app) {
         <button data-wact="clear">Clear list</button>
         <div class="ctx-sep"></div>
         <button data-wact="new">Create new list…</button>
+        <button data-wact="tv">Import from TradingView URL…</button>
         <button data-wact="upload">Upload list (.txt / .csv)…</button>
         <button data-wact="export">Download list</button>
         <button data-wact="del" style="color:var(--down)">Delete list</button>
@@ -506,6 +507,30 @@ export function initPanels(app) {
         else if (act === "section") addSection();
         else if (act === "clear") clearList();
         else if (act === "new") createList();
+        else if (act === "tv") {
+          const url = prompt("Paste a public TradingView watchlist URL (e.g. https://www.tradingview.com/watchlists/344689081/):")?.trim();
+          if (!url) return;
+          app.toast("Importing TradingView watchlist…");
+          api.post("/api/watchlist/import-tv", { url }).then((res) => {
+            if (!res.symbols?.length) return app.toast("No symbols found in that watchlist.", "err");
+            let listName = res.name || "TradingView";
+            if (app.state.watchlists[listName]) {
+              const over = confirm(`"${listName}" already exists. OK to replace it, Cancel to create a new copy.`);
+              if (!over) {
+                let k = 2;
+                while (app.state.watchlists[`${listName} (${k})`]) k++;
+                listName = `${listName} (${k})`;
+              }
+            }
+            app.state.watchlists[listName] = res.symbols;
+            app.state.activeWatchlist = listName;
+            app.state.watchlistShowAll = false;
+            app.persist();
+            renderWatchlist();
+            refreshQuotes();
+            app.toast(`Imported ${res.symbols.length} symbols into "${listName}".`);
+          }).catch((err) => app.toast(err.message, "err"));
+        }
         else if (act === "upload") $("#wlFileIn").click();
         else if (act === "export") download(`${app.state.activeWatchlist}.txt`, wlSymbols().map((s) => isSection(s) ? s : ticker(s)).join("\n"), "text/plain");
         else if (act === "del") deleteList();
