@@ -643,7 +643,7 @@ class App {
       <div class="set-pane hidden" data-spane="data">
         <div class="form-grid">
           <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
-          <label class="field">Performance (Yahoo)<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted close</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted</option></select></label>
+          <label class="field">Performance<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted (Finviz / Yahoo)</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted (Yahoo)</option></select></label>
         </div>
         <p class="hint-text" style="margin-top:10px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
       </div>
