@@ -872,13 +872,13 @@ export function initPanels(app) {
     const hasPreData = activeSyms.some((s) => quotes[s]?.prePrice != null);
     const showPrePx = cols.prePrice && hasPreData;
     const showPreChg = cols.preChg && hasPreData;
-    const gridParts = ["1fr"];
-    if (cols.price) gridParts.push("auto");
-    if (cols.chg) gridParts.push("54px");
-    if (showPrePx) gridParts.push("auto");
-    if (showPreChg) gridParts.push("54px");
+    const gridParts = ["minmax(64px,1fr)"];
+    if (cols.price) gridParts.push("50px");
+    if (cols.chg) gridParts.push("50px");
+    if (showPrePx) gridParts.push("50px");
+    if (showPreChg) gridParts.push("50px");
     if (cols.vol) gridParts.push("52px");
-    gridParts.push("18px");
+    gridParts.push("16px");
     box.style.setProperty("--wl-grid", gridParts.join(" "));
     const row = (s, l) => {
       if (isSection(s)) {
