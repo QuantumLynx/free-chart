@@ -17,6 +17,7 @@ import { makeResizable, LIMITS } from "./resize.js";
 import { TOOL_BY_ID } from "./drawings.js";
 import { moveSymbol, shownLists, sortSymbols, SORTS } from "./watchlist.js";
 import { syncBrackets } from "./paper.js";
+import { initPortfolioUI } from "./portfolio.js";
 import {
   backtest,
   tradesCsv,
@@ -218,6 +219,7 @@ export function initPanels(app) {
     alertSearchOpen = false,
     alertSort = "newest";
   const P = {};
+  const portfolioUI = initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, fmtPct });
   const redraw = () => { if (bottomTab === "heatmap" && !bottomEl.classList.contains("collapsed")) drawHeatmap(); };
   makeResizable(bottomEl, bottomEl.parentElement, { axis: "y", key: "qt-bottom-height", limits: LIMITS.bottom, onResize: redraw });
   makeResizable($(".side"), $(".main"), { axis: "x", key: "qt-side-width", limits: LIMITS.side });
@@ -340,6 +342,7 @@ export function initPanels(app) {
         seasonals: () => renderSeasonals(bottom, app),
         financials: () => renderFinancials(bottom, app),
         paper: renderPaper,
+        portfolio: () => portfolioUI.render(bottom),
         editor: renderEditor,
         ptq: () => renderPtqTab(bottom, app),
       })[bottomTab]();

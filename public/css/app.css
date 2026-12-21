@@ -938,6 +938,249 @@ table.t tbody tr:hover {
   font-size: 13px;
 }
 
+/* TradingView-style Portfolio Manager */
+.pf-wrap {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pf-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pf-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pf-switcher {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.pf-switcher:hover {
+  background: var(--hover);
+}
+.pf-note-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.pf-note-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pf-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}
+.pf-hero-val {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-hero-cur {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pf-hero-chg {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pf-hero-chg.up,
+.pf-card-val.up,
+.pf-card-sub .up,
+.pf-tbl .up,
+.pf-an-chg.up {
+  color: var(--up);
+}
+.pf-hero-chg.down,
+.pf-card-val.down,
+.pf-card-sub .down,
+.pf-tbl .down,
+.pf-an-chg.down {
+  color: var(--down);
+}
+.pf-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 10px;
+}
+.pf-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--panel);
+}
+.pf-card-lbl {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.pf-card-val {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-card-val .pf-sub {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pf-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.pf-tabs-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  gap: 10px;
+}
+.pf-subtabs {
+  display: flex;
+  gap: 6px;
+}
+.pf-subtab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.pf-subtab:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.pf-subtab.on {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.pf-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pf-search {
+  width: 150px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.pf-tbl th[data-psort] {
+  cursor: pointer;
+}
+.pf-tbl tbody tr {
+  cursor: pointer;
+}
+.pf-tbl tbody tr:hover {
+  background: var(--hover);
+}
+.pf-side-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pf-sbtn {
+  border: 0;
+  background: transparent;
+  padding: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--muted);
+}
+.pf-sbtn.sell.on {
+  background: rgba(239, 83, 80, 0.18);
+  color: var(--down);
+}
+.pf-sbtn.buy.on {
+  background: rgba(41, 98, 255, 0.22);
+  color: var(--accent);
+}
+.pf-total-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.pf-tx-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+.pf-tx-tag.buy,
+.pf-tx-tag.deposit,
+.pf-tx-tag.dividend,
+.pf-tx-tag.income,
+.pf-tx-tag.reward {
+  color: var(--up);
+}
+.pf-tx-tag.sell,
+.pf-tx-tag.withdrawal,
+.pf-tx-tag.tax {
+  color: var(--down);
+}
+.pf-an h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.pf-an-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 60px 80px 80px;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pf-an-sym {
+  font-weight: 600;
+}
+.pf-an-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.pf-an-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.pf-an-pct,
+.pf-an-val,
+.pf-an-chg {
+  text-align: right;
+}
+
 .wl-row:hover {
   background: var(--hover);
 }
