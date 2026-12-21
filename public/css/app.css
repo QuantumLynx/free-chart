@@ -913,6 +913,215 @@ table.t tbody tr:hover {
   margin-top: 2px;
 }
 
+/* TradingView-style Alerts & Log panel */
+.tv-al-head {
+  padding: 8px 10px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.tv-al-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+.tv-al-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.tv-al-tab.on {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+}
+.tv-al-cnt {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.tv-al-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.tv-al-bar-r {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tv-al-ibtn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tv-al-ibtn:hover,
+.tv-al-ibtn.on {
+  background: var(--hover);
+  color: var(--text);
+}
+.tv-al-search {
+  margin-top: 6px;
+}
+.tv-al-search .in {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.tv-al-body {
+  display: flex;
+  flex-direction: column;
+}
+.tv-al-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.tv-al-row:hover {
+  background: var(--hover);
+}
+.tv-al-main {
+  min-width: 0;
+  flex: 1;
+}
+.tv-al-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-al-tf {
+  font-size: 10px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.tv-al-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tv-al-badge {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+.tv-al-sym {
+  color: var(--text);
+  font-weight: 500;
+}
+.tv-al-dot {
+  opacity: 0.55;
+}
+.tv-al-status.active {
+  color: var(--up);
+}
+.tv-al-status.triggered {
+  color: #f59e0b;
+}
+.tv-al-status.expired,
+.tv-al-status.stopped {
+  color: var(--down);
+}
+.tv-al-time {
+  font-variant-numeric: tabular-nums;
+}
+.tv-al-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.tv-al-row:hover .tv-al-acts {
+  opacity: 1;
+}
+.tv-al-abtn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tv-al-abtn:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.tv-al-abtn.danger:hover {
+  color: var(--down);
+}
+.tv-al-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 180px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+}
+.tv-al-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tv-al-menu button:hover {
+  background: var(--hover);
+}
+
 .impact-High {
   color: var(--down);
 }

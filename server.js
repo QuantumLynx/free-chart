@@ -446,7 +446,13 @@ async function handle(req, res) {
       if (req.method === "POST")
         return send(res, 200, alerts.add(await readBody(req)));
     }
-    if (p === "/api/alerts/log") return send(res, 200, alerts.history());
+    if (p === "/api/alerts/log") {
+      if (req.method === "DELETE") {
+        alerts.clearHistory();
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 200, alerts.history());
+    }
     if (p === "/api/alerts/check" && req.method === "POST") {
       await alerts.evaluate();
       return send(res, 200, { ok: true });

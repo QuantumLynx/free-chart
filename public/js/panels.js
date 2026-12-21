@@ -212,7 +212,11 @@ export function initPanels(app) {
     bottomEl = $("#bottom");
   let sideTab = "watchlist",
     sideLowerTab = "snapshot",
-    bottomTab = "tester";
+    bottomTab = "tester",
+    alertTab = "alerts",
+    alertSearch = "",
+    alertSearchOpen = false,
+    alertSort = "newest";
   const P = {};
   const redraw = () => { if (bottomTab === "heatmap" && !bottomEl.classList.contains("collapsed")) drawHeatmap(); };
   makeResizable(bottomEl, bottomEl.parentElement, { axis: "y", key: "qt-bottom-height", limits: LIMITS.bottom, onResize: redraw });
@@ -934,16 +938,34 @@ export function initPanels(app) {
   }
 
   // ======================= ALERTS =======================
+  const BADGE_COLORS = ["#2962ff", "#26a69a", "#ef5350", "#f59e0b", "#ab47bc", "#00bcd4", "#ec4899", "#8bc34a"];
+  function badgeColor(sym) {
+    let h = 0;
+    for (let i = 0; i < sym.length; i++) h = (h * 31 + sym.charCodeAt(i)) | 0;
+    return BADGE_COLORS[Math.abs(h) % BADGE_COLORS.length];
+  }
+  function fmtAlertTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const mons = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${days[d.getDay()]} ${pad(d.getDate())} ${mons[d.getMonth()]} '${String(d.getFullYear()).slice(-2)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+  function alertStatusInfo(a) {
+    if (a.active) return { text: "Active", cls: "active" };
+    if (a.stopReason === "expired") return { text: "Stopped — Expired", cls: "expired" };
+    if (a.stopReason === "triggered" || a.fired > 0) return { text: "Stopped — Triggered", cls: "triggered" };
+    return { text: "Stopped", cls: "stopped" };
+  }
+  function alertTitle(a) {
+    if (a.message) return a.message;
+    const sym = a.watchlist ? a.watchlist : ticker(a.symbol || "");
+    return `${sym} ${describeAlert(a)}`;
+  }
+
   async function renderAlerts() {
-    side.innerHTML =
-      '<div class="pad row-flex"><button class="btn primary" id="alNew">New alert</button><button class="btn" id="alPerm">Desktop notifications</button></div><div id="alList"></div><h4 class="pad" style="margin:0;padding-bottom:0">Recent</h4><div id="alLog"></div>';
-    $("#alNew").onclick = () => openAlertDialog();
-    const perm = $("#alPerm");
-    if (!("Notification" in window) || Notification.permission === "granted")
-      perm.remove();
-    else
-      perm.onclick = () =>
-        Notification.requestPermission().then(() => renderAlerts());
     let list = [],
       log = [];
     try {
@@ -954,35 +976,220 @@ export function initPanels(app) {
     } catch {
       /* server down */
     }
-    $("#alList").innerHTML =
-      list
-        .map(
-          (a) =>
-            `<div class="card" data-id="${a.id}"><div class="top"><div><b>${a.watchlist ? `Watchlist: ${esc(a.watchlist)}` : esc(ticker(a.symbol))}</b> <span class="muted">${esc(a.tf)}</span><div>${esc(describeAlert(a))}</div><div class="sub">${a.active ? "Active" : "Stopped"} · ${{ once: "only once", oncePerBar: "once per bar", oncePerBarClose: "once per bar close" }[a.trigger] || a.trigger}${a.webhook ? " · webhook" : ""}${a.fired ? ` · fired ${a.fired}x` : ""}</div></div><div class="row-flex" style="flex-wrap:nowrap"><button class="btn small" data-act="toggle">${a.active ? "Stop" : "Restart"}</button><button class="btn small danger" data-act="del">Delete</button></div></div></div>`,
-        )
-        .join("") ||
-      '<div class="pad hint-text">No alerts yet. They run inside the app, so they keep firing with this tab closed as long as the app is running.</div>';
-    $("#alLog").innerHTML =
-      log
-        .slice(0, 30)
-        .map(
-          (e) =>
-            `<div class="card"><div>${esc(e.text)}</div><div class="sub">${new Date(e.at).toLocaleString()}${e.webhook ? ` · webhook ${esc(e.webhook)}` : ""}</div></div>`,
-        )
-        .join("") || '<div class="pad hint-text">Nothing has fired yet.</div>';
-    $("#alList").onclick = async (e) => {
-      const btn = e.target.closest("[data-act]");
-      if (!btn) return;
-      const id = btn.closest("[data-id]").dataset.id;
-      const a = list.find((x) => x.id === id);
-      if (btn.dataset.act === "del") await api.del(`/api/alerts/${id}`);
-      if (btn.dataset.act === "toggle")
-        await api.patch(`/api/alerts/${id}`, {
-          active: !a.active,
-          lastBar: null,
-          lastBars: {},
-        });
+    const q = alertSearch.trim().toLowerCase();
+    const filterFn = (sym, txt) => !q || `${sym} ${txt}`.toLowerCase().includes(q);
+    let shownAlerts = list.filter((a) => filterFn(a.watchlist || ticker(a.symbol || ""), alertTitle(a)));
+    if (alertSort === "symbol") {
+      shownAlerts.sort((a, b) => (a.symbol || a.watchlist || "").localeCompare(b.symbol || b.watchlist || ""));
+    } else if (alertSort === "active") {
+      shownAlerts.sort((a, b) => Number(b.active) - Number(a.active) || Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+    } else {
+      shownAlerts.sort((a, b) => Date.parse(b.lastFiredAt || b.createdAt || 0) - Date.parse(a.lastFiredAt || a.createdAt || 0));
+    }
+    const shownLog = log.filter((e) => filterFn(ticker(e.symbol || ""), e.condition || e.text || ""));
+    const sortTitle = alertSort === "newest" ? "Sort: Newest" : alertSort === "symbol" ? "Sort: Ticker A–Z" : "Sort: Active first";
+
+    side.innerHTML = `
+      <div class="tv-al-head">
+        <div class="tv-al-tabs">
+          <button class="tv-al-tab ${alertTab === "alerts" ? "on" : ""}" data-atab="alerts">Alerts${list.length ? ` <span class="tv-al-cnt">${list.length}</span>` : ""}</button>
+          <button class="tv-al-tab ${alertTab === "log" ? "on" : ""}" data-atab="log">Log${log.length ? ` <span class="tv-al-cnt">${log.length}</span>` : ""}</button>
+        </div>
+        <div class="tv-al-bar">
+          <button class="tv-al-ibtn" id="alNew" title="Create alert">+</button>
+          <div class="tv-al-bar-r">
+            <button class="tv-al-ibtn ${alertSearchOpen ? "on" : ""}" id="alSearchBtn" title="Search alerts">🔍</button>
+            <button class="tv-al-ibtn" id="alSortBtn" title="${sortTitle}">↓≡</button>
+            <button class="tv-al-ibtn" id="alMoreBtn" title="More actions">•••</button>
+          </div>
+        </div>
+        ${alertSearchOpen ? `<div class="tv-al-search"><input class="in" id="alSearchInput" placeholder="Filter by ticker or condition…" value="${esc(alertSearch)}"></div>` : ""}
+      </div>
+      <div class="tv-al-body" id="alBody"></div>`;
+
+    side.querySelectorAll("[data-atab]").forEach((b) => {
+      b.onclick = () => {
+        alertTab = b.dataset.atab;
+        renderAlerts();
+      };
+    });
+    $("#alNew").onclick = () => openAlertDialog();
+    $("#alSearchBtn").onclick = () => {
+      alertSearchOpen = !alertSearchOpen;
+      if (!alertSearchOpen) alertSearch = "";
       renderAlerts();
+      if (alertSearchOpen) setTimeout(() => $("#alSearchInput")?.focus(), 0);
+    };
+    const si = $("#alSearchInput");
+    if (si) {
+      si.oninput = () => {
+        alertSearch = si.value;
+        renderAlertsBody(shownAlerts, shownLog, list);
+      };
+    }
+    $("#alSortBtn").onclick = () => {
+      alertSort = alertSort === "newest" ? "symbol" : alertSort === "symbol" ? "active" : "newest";
+      app.toast(alertSort === "newest" ? "Sorted by newest" : alertSort === "symbol" ? "Sorted by ticker" : "Sorted by active first");
+      renderAlerts();
+    };
+    $("#alMoreBtn").onclick = (ev) => {
+      ev.stopPropagation();
+      document.querySelector(".tv-al-menu")?.remove();
+      const menu = document.createElement("div");
+      menu.className = "tv-al-menu";
+      const needPerm = "Notification" in window && Notification.permission !== "granted";
+      menu.innerHTML = `
+        <button data-m="check">Check alerts now</button>
+        <button data-m="startAll">Restart all stopped</button>
+        <button data-m="stopAll">Stop all active</button>
+        <button data-m="clearStopped">Remove all stopped</button>
+        <button data-m="clearLog">Clear log</button>
+        ${needPerm ? '<button data-m="perm">Enable desktop notifications</button>' : ""}
+      `;
+      const r = ev.currentTarget.getBoundingClientRect();
+      menu.style.top = `${r.bottom + 4}px`;
+      menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+      document.body.appendChild(menu);
+      const close = () => {
+        menu.remove();
+        window.removeEventListener("click", close);
+      };
+      setTimeout(() => window.addEventListener("click", close), 0);
+      menu.onclick = async (me) => {
+        const act = me.target.closest("[data-m]")?.dataset.m;
+        if (!act) return;
+        close();
+        if (act === "check") {
+          await api.post("/api/alerts/check", {});
+          app.toast("Alerts checked.");
+        } else if (act === "startAll") {
+          await Promise.all(list.filter((a) => !a.active).map((a) => api.patch(`/api/alerts/${a.id}`, { active: true, lastBar: null, lastBars: {} })));
+        } else if (act === "stopAll") {
+          await Promise.all(list.filter((a) => a.active).map((a) => api.patch(`/api/alerts/${a.id}`, { active: false, stopReason: "manual" })));
+        } else if (act === "clearStopped") {
+          await Promise.all(list.filter((a) => !a.active).map((a) => api.del(`/api/alerts/${a.id}`)));
+        } else if (act === "clearLog") {
+          await api.del("/api/alerts/log");
+        } else if (act === "perm") {
+          await Notification.requestPermission();
+        }
+        renderAlerts();
+      };
+    };
+
+    renderAlertsBody(shownAlerts, shownLog, list);
+  }
+
+  function renderAlertsBody(shownAlerts, shownLog, allAlerts) {
+    const body = $("#alBody");
+    if (!body) return;
+    const q = alertSearch.trim().toLowerCase();
+    const filterFn = (sym, txt) => !q || `${sym} ${txt}`.toLowerCase().includes(q);
+    if (alertTab === "alerts") {
+      const rows = (q ? allAlerts.filter((a) => filterFn(a.watchlist || ticker(a.symbol || ""), alertTitle(a))) : shownAlerts);
+      body.innerHTML =
+        rows
+          .map((a) => {
+            const sym = a.watchlist ? a.watchlist : ticker(a.symbol || "");
+            const st = alertStatusInfo(a);
+            const ts = fmtAlertTime(a.lastFiredAt || a.createdAt);
+            const col = badgeColor(sym);
+            return `<div class="tv-al-row" data-id="${a.id}">
+              <div class="tv-al-main">
+                <div class="tv-al-title">${esc(alertTitle(a))}${a.tf ? ` <span class="tv-al-tf">${esc(a.tf)}</span>` : ""}</div>
+                <div class="tv-al-meta">
+                  <span class="tv-al-badge" style="background:${col}">${esc(sym.slice(0, 2))}</span>
+                  <span class="tv-al-sym">${esc(sym)}</span>
+                  <span class="tv-al-dot">•</span>
+                  <span class="tv-al-status ${st.cls}">${st.text}</span>
+                  ${ts ? `<span class="tv-al-dot">•</span><span class="tv-al-time">${esc(ts)}</span>` : ""}
+                </div>
+              </div>
+              <div class="tv-al-acts">
+                <button class="tv-al-abtn" data-act="toggle" title="${a.active ? "Stop" : "Restart"}">${a.active ? "⏸" : "▶"}</button>
+                <button class="tv-al-abtn" data-act="edit" title="Edit">✎</button>
+                <button class="tv-al-abtn danger" data-act="del" title="Delete">×</button>
+              </div>
+            </div>`;
+          })
+          .join("") ||
+        '<div class="pad hint-text">No alerts yet. Click + to create one — alerts run on the server even with this tab closed.</div>';
+
+      body.onclick = async (e) => {
+        const row = e.target.closest("[data-id]");
+        if (!row) return;
+        const id = row.dataset.id;
+        const a = allAlerts.find((x) => x.id === id);
+        if (!a) return;
+        const btn = e.target.closest("[data-act]");
+        if (btn) {
+          e.stopPropagation();
+          const act = btn.dataset.act;
+          if (act === "del") await api.del(`/api/alerts/${id}`);
+          else if (act === "toggle") {
+            await api.patch(`/api/alerts/${id}`, {
+              active: !a.active,
+              ...(a.active ? { stopReason: "manual" } : { stopReason: null, lastBar: null, lastBars: {} }),
+            });
+          } else if (act === "edit") {
+            const conds = a.conditions?.length ? a.conditions : [{ left: a.left, op: a.op, right: a.right }];
+            return openAlertDialog({
+              editId: a.id,
+              symbol: a.symbol,
+              watchlist: a.watchlist,
+              tf: a.tf,
+              rules: conds.map((c) => ({
+                left: toOperand(c.left, a.indicators || {}),
+                op: c.op,
+                right: toOperand(c.right, a.indicators || {}),
+              })),
+              match: a.match,
+              trigger: a.trigger,
+              message: a.message,
+              webhook: a.webhook,
+              expiresAt: a.expiresAt,
+            });
+          }
+          return renderAlerts();
+        }
+        if (a.symbol) app.setSymbol(a.symbol, a.tf || undefined);
+      };
+      return;
+    }
+
+    // Log tab
+    const logs = q ? shownLog.filter((e) => filterFn(ticker(e.symbol || ""), e.condition || e.text || "")) : shownLog;
+    body.innerHTML =
+      logs
+        .slice(0, 100)
+        .map((e) => {
+          const sym = ticker(e.symbol || "ALERT");
+          const col = badgeColor(sym);
+          const isExp = e.status === "expired";
+          const stText = isExp
+            ? "Expired"
+            : `Triggered${e.price != null ? ` @ ${fmtPrice(e.price)}` : ""}`;
+          return `<div class="tv-al-row" data-sym="${esc(e.symbol || "")}" data-tf="${esc(e.tf || "")}">
+            <div class="tv-al-main">
+              <div class="tv-al-title">${esc(e.condition || e.text)}${e.tf ? ` <span class="tv-al-tf">${esc(e.tf)}</span>` : ""}</div>
+              <div class="tv-al-meta">
+                <span class="tv-al-badge" style="background:${col}">${esc(sym.slice(0, 2))}</span>
+                <span class="tv-al-sym">${esc(sym)}</span>
+                <span class="tv-al-dot">•</span>
+                <span class="tv-al-status ${isExp ? "expired" : "triggered"}">${esc(stText)}</span>
+                <span class="tv-al-dot">•</span>
+                <span class="tv-al-time">${esc(fmtAlertTime(e.at))}</span>
+                ${e.webhook ? `<span class="tv-al-dot">•</span><span>webhook ${esc(e.webhook)}</span>` : ""}
+              </div>
+            </div>
+          </div>`;
+        })
+        .join("") || '<div class="pad hint-text">No alert events logged yet.</div>';
+
+    body.onclick = (e) => {
+      const row = e.target.closest("[data-sym]");
+      if (!row || !row.dataset.sym) return;
+      app.setSymbol(row.dataset.sym, row.dataset.tf || undefined);
     };
   }
   function describeAlert(a) {
@@ -1003,22 +1210,26 @@ export function initPanels(app) {
   }
   function openAlertDialog(preset = {}) {
     const p = app.active;
+    const isEdit = Boolean(preset.editId);
     const price = p?.shown.at(-1)?.close ?? 0;
     const rules = preset.rules || [preset.rule || {
       left: { kind: "price", field: "close" },
       op: "crossesAbove",
       right: { kind: "value", v: Number(price.toPrecision(6)) },
     }];
+    const expVal = preset.expiresAt
+      ? new Date(Date.parse(preset.expiresAt) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : "";
     const card = app.modal(
-      "Create alert",
-      `<div class="form-grid"><label class="field">Symbol<input id="aSym" value="${esc(preset.symbol || p?.cfg.symbol || "")}"></label><label class="field">Check<select id="aScope"><option value="">Just this symbol</option>${Object.keys(app.state.watchlists || {}).map((n) => `<option value="${esc(n)}">Every symbol on ${esc(n)}</option>`).join("")}</select></label><label class="field">Timeframe<input id="aTf" value="${esc(p?.cfg.tf || "1h")}"></label></div>
+      isEdit ? "Edit alert" : "Create alert",
+      `<div class="form-grid"><label class="field">Symbol<input id="aSym" value="${esc(preset.symbol ?? p?.cfg.symbol ?? "")}"></label><label class="field">Check<select id="aScope"><option value="">Just this symbol</option>${Object.keys(app.state.watchlists || {}).map((n) => `<option value="${esc(n)}" ${preset.watchlist === n ? "selected" : ""}>Every symbol on ${esc(n)}</option>`).join("")}</select></label><label class="field">Timeframe<input id="aTf" value="${esc(preset.tf || p?.cfg.tf || "1h")}"></label></div>
       <h4>Conditions</h4><div class="rules" id="aRule">${rules.map(ruleHtml).join("")}</div>
-      <div class="row-flex"><button class="btn small" id="aAdd">+ Condition</button><label class="field" style="flex-direction:row;align-items:center;gap:6px">Fire when<select id="aMatch"><option value="all">all are true</option><option value="any">any is true</option></select></label><span class="hint-text">Up to 5.</span></div>
-      <div class="form-grid"><label class="field">Trigger<select id="aTrig"><option value="once">Only once</option><option value="oncePerBar">Once per bar</option><option value="oncePerBarClose">Once per bar close</option></select></label><label class="field">Message (optional)<input id="aMsg" placeholder="BTC broke out"></label></div>
-      <h4>Also send to (optional)</h4><div class="row-flex"><input class="in" id="aHook" placeholder="Discord, Slack or Telegram webhook URL" style="flex:1"><button class="btn" id="aTest">Test</button></div>
+      <div class="row-flex"><button class="btn small" id="aAdd">+ Condition</button><label class="field" style="flex-direction:row;align-items:center;gap:6px">Fire when<select id="aMatch"><option value="all" ${(preset.match || "all") === "all" ? "selected" : ""}>all are true</option><option value="any" ${preset.match === "any" ? "selected" : ""}>any is true</option></select></label><span class="hint-text">Up to 5.</span></div>
+      <div class="form-grid"><label class="field">Trigger<select id="aTrig"><option value="once" ${(preset.trigger || "once") === "once" ? "selected" : ""}>Only once</option><option value="oncePerBar" ${preset.trigger === "oncePerBar" ? "selected" : ""}>Once per bar</option><option value="oncePerBarClose" ${preset.trigger === "oncePerBarClose" ? "selected" : ""}>Once per bar close</option></select></label><label class="field">Expiration (optional)<input id="aExp" type="datetime-local" value="${esc(expVal)}"></label><label class="field">Message (optional)<input id="aMsg" placeholder="BTC broke out" value="${esc(preset.message || "")}"></label></div>
+      <h4>Also send to (optional)</h4><div class="row-flex"><input class="in" id="aHook" placeholder="Discord, Slack or Telegram webhook URL" value="${esc(preset.webhook || "")}" style="flex:1"><button class="btn" id="aTest">Test</button></div>
       <p class="hint-text">Telegram: https://api.telegram.org/bot&lt;token&gt;/sendMessage?chat_id=&lt;your id&gt;. Alerts are checked every 15 seconds while the app runs.</p>`,
       {
-        foot: '<button class="btn primary" id="aOk">Create alert</button>',
+        foot: `<button class="btn primary" id="aOk">${isEdit ? "Save alert" : "Create alert"}</button>`,
         wide: true,
       },
     );
@@ -1047,8 +1258,9 @@ export function initPanels(app) {
       const c = compileRules({ rules: rs });
       try {
         const watchlist = card.querySelector("#aScope").value;
-        await api.post("/api/alerts", {
-          symbol: card.querySelector("#aSym").value.trim(),
+        const expInput = card.querySelector("#aExp").value;
+        const payload = {
+          symbol: watchlist ? "" : card.querySelector("#aSym").value.trim(),
           watchlist: watchlist || undefined,
           tf: card.querySelector("#aTf").value.trim(),
           left: c.rules[0].left,
@@ -1058,11 +1270,18 @@ export function initPanels(app) {
           match: card.querySelector("#aMatch").value,
           indicators: c.indicators,
           trigger: card.querySelector("#aTrig").value,
+          expiresAt: expInput ? new Date(expInput).toISOString() : null,
           message: card.querySelector("#aMsg").value.trim(),
           webhook: card.querySelector("#aHook").value.trim(),
-        });
+        };
+        if (isEdit) {
+          await api.patch(`/api/alerts/${preset.editId}`, payload);
+          app.toast("Alert updated.");
+        } else {
+          await api.post("/api/alerts", payload);
+          app.toast("Alert created.");
+        }
         app.closeModal();
-        app.toast("Alert created.");
         if ("Notification" in window && Notification.permission === "default")
           Notification.requestPermission();
         showSide("alerts");
