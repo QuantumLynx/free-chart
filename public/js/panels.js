@@ -2469,6 +2469,49 @@ export function initPanels(app) {
       const exchLine = [s.name, s.exchange].filter(Boolean).join(" • ");
       const initials = esc(s.ticker.slice(0, 2));
 
+      const ks = s.keyStats || {};
+      const nextEarnTxt = ks.nextEarningsDays != null ? `In ${ks.nextEarningsDays} day${ks.nextEarningsDays === 1 ? "" : "s"}` : (ks.nextEarningsDate || "—");
+      const keyStatsHtml = (ks.marketCap || ks.pe || ks.nextEarningsDate || ks.divYield)
+        ? `<div class="snap-section-title">Key stats</div>
+           <div class="snap-ks">
+             <div><span>Next earnings report</span><b>${esc(nextEarnTxt)}</b></div>
+             <div><span>Market capitalization</span><b>${esc(ks.marketCap || "—")}</b></div>
+             <div><span>Dividend yield (indicated)</span><b>${esc(ks.divYield || "—")}</b></div>
+             <div><span>Price to earnings Ratio (TTM)</span><b>${esc(ks.pe || "—")}</b></div>
+           </div>`
+        : "";
+
+      let epsHtml = "";
+      const ec = (s.epsChart || []).filter((x) => x.actual != null || x.estimate != null);
+      if (ec.length) {
+        const W = 250, H = 105, padL = 8, padR = 34, padT = 10, padB = 20;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const allV = ec.flatMap((x) => [x.actual, x.estimate]).filter((v) => v != null);
+        const minE = Math.min(0, ...allV);
+        const maxE = Math.max(0.5, ...allV) * 1.1;
+        const spanE = Math.max(0.1, maxE - minE);
+        const yE = (v) => padT + plotH - ((v - minE) / spanE) * plotH;
+        const step = plotW / ec.length;
+        const gridSvg = [0, 0.33, 0.67, 1].map((f) => {
+          const val = minE + spanE * f;
+          const y = padT + plotH * (1 - f);
+          return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)"/><text x="${W - padR + 4}" y="${y + 3}" fill="#8d929e" font-size="8">${val.toFixed(2)}</text>`;
+        }).join("");
+        const dotsSvg = ec.map((x, idx) => {
+          const cx = padL + step * (idx + 0.5);
+          let out = `<text x="${cx}" y="${H - 4}" text-anchor="middle" fill="#8d929e" font-size="8">${esc(x.label)}</text>`;
+          if (x.estimate != null) out += `<circle cx="${cx}" cy="${yE(x.estimate)}" r="4.5" fill="none" stroke="#8d929e" stroke-width="1.2"/>`;
+          if (x.actual != null) {
+            const beat = x.estimate == null || x.actual >= x.estimate;
+            out += `<circle cx="${cx}" cy="${yE(x.actual)}" r="4.5" fill="${beat ? "#26a69a" : "#ef5350"}"/>`;
+          }
+          return out;
+        }).join("");
+        epsHtml = `<div class="snap-eps-head"><span class="snap-section-title">EPS</span>${ks.nextEarningsDays != null ? `<span class="snap-days-badge" title="${esc(ks.nextEarningsDate)}">${ks.nextEarningsDays}d</span>` : ""}</div>
+          <svg class="snap-svg" viewBox="0 0 ${W} ${H}">${gridSvg}${dotsSvg}</svg>
+          <div class="snap-legend"><span><i style="background:#26a69a"></i>Actual</span><span><i style="border:1.2px solid #8d929e;background:none"></i>Estimate</span></div>`;
+      }
+
       let incHtml = "";
       const ic = (s.incomeChart || []).filter((x) => x.rev != null || x.ni != null);
       if (ic.length) {
@@ -2548,6 +2591,8 @@ export function initPanels(app) {
           <div class="snap-vals"><span>${fmtPrice(s.week52Low)}</span><span style="font-size:11px;font-weight:400;color:var(--muted)">52wk range</span><span>${fmtPrice(s.week52High)}</span></div>
           <div class="snap-range-wrap"><div class="snap-range-track"><div class="snap-range-fill" style="left:0;width:${w52Pct.toFixed(1)}%"></div></div><div class="snap-tri" style="left:${w52Pct.toFixed(1)}%"></div></div>
         </div>` : ""}
+        ${keyStatsHtml}
+        ${epsHtml}
         ${incHtml}
         ${perfHtml}
         ${techHtml}

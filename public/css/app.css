@@ -2245,6 +2245,13 @@ body.has-ribbon .main {
 .set-tab { background: none; border: 0; color: var(--muted); padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .set-tab:hover { color: var(--text); background: var(--hover); }
 .set-tab.on { color: var(--text); background: rgba(255,255,255,0.1); }
+.snap-ks { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.snap-ks > div { display: flex; justify-content: space-between; gap: 8px; }
+.snap-ks span { color: var(--muted); }
+.snap-ks b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.snap-eps-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; }
+.snap-eps-head .snap-section-title { margin: 0; }
+.snap-days-badge { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
