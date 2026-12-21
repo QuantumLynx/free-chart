@@ -650,8 +650,15 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         const rawType = hdr ? (parts[idxOf("transaction", "side", "type")] || "buy") : (parts[1] || "buy");
         const typeLow = rawType.toLowerCase();
         const type = typeLow.includes("sell") ? "sell" : typeLow.includes("div") ? "dividend" : typeLow.includes("dep") ? "deposit" : "buy";
-        const rawDate = hdr ? parts[idxOf("date")] : parts[2];
-        const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString().slice(0, 10) : today;
+        const rawDate = (hdr ? parts[idxOf("date")] : parts[2]) || "";
+        const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(rawDate.trim());
+        const parsedDate = mdy
+          ? `${mdy[3]}-${mdy[1].padStart(2, "0")}-${mdy[2].padStart(2, "0")}`
+          : /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())
+            ? rawDate.trim()
+            : rawDate && !Number.isNaN(Date.parse(rawDate))
+              ? new Date(rawDate).toISOString().slice(0, 10)
+              : today;
         const qtyIdx = idxOf("shares", "qty", "quantity");
         const qty = Math.abs(numOf(hdr ? (qtyIdx >= 0 ? parts[qtyIdx] : 0) : parts[4]));
         const perShareIdx = idxOf("avg. cost", "avg cost", "cost/share", "cost per share", "avg price", "buy price", "cost");
