@@ -1268,14 +1268,18 @@ export function initPanels(app) {
     const sectors = [
       ...new Set(sc.rows.map((r) => r.sector).filter(Boolean)),
     ].sort();
-    const hasRich = sc.rows.some((r) => r.relVol != null || r.pe != null);
+    const hasFinviz = sc.rows.some((r) => r.analystRecom != null || r.epsQQ != null || r.perfW != null || r.roe != null);
+    const hasRelVol = sc.rows.some((r) => r.relVol != null);
+    const hasVal = sc.rows.some((r) => r.pe != null || r.fwdPe != null || r.pb != null);
+    const hasTech = sc.rows.some((r) => r.sma50 != null || r.sma200 != null || r.rsi != null);
     const n = (k, label, w = 80) =>
       `<label class="field">${label}<input data-f="${k}" type="number" step="any" style="width:${w}px" value="${sc.filters[k] ?? ""}"></label>`;
     const presets = [
       ["all", "All"],
       ...(sc.universe === "us" ? [["cap", "Most capitalized"]] : []),
       ["gainers", "Top gainers"],
-      ...(hasRich ? [["relvol", "High rel volume"], ["growth", "High EPS growth"], ["oversold", "Oversold (RSI < 30)"], ["strongbuy", "Strong Buy"]] : []),
+      ...(hasRelVol ? [["relvol", "High rel volume"]] : []),
+      ...(hasFinviz ? [["growth", "High EPS growth"], ["oversold", "Oversold (RSI < 30)"], ["strongbuy", "Strong Buy"]] : []),
       ["wl", "My Watchlist"],
     ];
     const chips = [];
@@ -1297,7 +1301,10 @@ export function initPanels(app) {
 
     const views = [
       ["overview", "Overview"],
-      ...(hasRich ? [["performance", "Performance"], ["technicals", "Technicals"], ["valuation", "Valuation"], ["profitability", "Profitability"]] : []),
+      ...(hasFinviz ? [["performance", "Performance"]] : []),
+      ...(hasTech ? [["technicals", "Technicals"]] : []),
+      ...(hasVal ? [["valuation", "Valuation"]] : []),
+      ...(hasFinviz ? [["profitability", "Profitability"]] : []),
     ];
     if (!views.some(([k]) => k === sc.view)) sc.view = "overview";
 
@@ -1306,12 +1313,12 @@ export function initPanels(app) {
       <div class="row-flex">
       <label class="field">Market<select id="scU"><option value="crypto">Crypto (USDT pairs)</option><option value="us">US stocks</option><option value="etf">US ETFs</option><option value="india">India (NSE, 100 largest)</option></select></label>
       <label class="field">Search<input data-f="q" value="${esc(sc.filters.q || "")}" style="width:110px"></label>
-      ${n("minPrice", "Price from", 72)}${n("maxPrice", "Price to", 72)}${n("minChg", "Chg % from", 68)}${n("maxChg", "Chg % to", 68)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Mkt cap ($B)", 84) : ""}<label class="field">Price×Vol ($M)<select data-f="minDollarVol"><option value="">Any</option><option value="10" ${sc.filters.minDollarVol === 10 ? "selected" : ""}>&gt; $10M</option><option value="50" ${sc.filters.minDollarVol === 50 ? "selected" : ""}>&gt; $50M</option><option value="200" ${sc.filters.minDollarVol === 200 ? "selected" : ""}>&gt; $200M</option></select></label>${hasRich ? `<label class="field">Rel Vol<select data-f="minRelVol"><option value="">Any</option><option value="1.5" ${sc.filters.minRelVol === 1.5 ? "selected" : ""}>&gt; 1.5x</option><option value="2" ${sc.filters.minRelVol === 2 ? "selected" : ""}>&gt; 2x</option><option value="3" ${sc.filters.minRelVol === 3 ? "selected" : ""}>&gt; 3x</option></select></label><label class="field">P/E<select data-f="maxPe"><option value="">Any</option><option value="15" ${sc.filters.maxPe === 15 ? "selected" : ""}>&le; 15</option><option value="25" ${sc.filters.maxPe === 25 ? "selected" : ""}>&le; 25</option><option value="40" ${sc.filters.maxPe === 40 ? "selected" : ""}>&le; 40</option></select></label><label class="field">Analyst<select data-f="analyst"><option value="">Any</option><option value="sb" ${sc.filters.analyst === "sb" ? "selected" : ""}>Strong Buy</option><option value="buy" ${sc.filters.analyst === "buy" ? "selected" : ""}>Buy+</option></select></label>` : ""}
+      ${n("minPrice", "Price from", 72)}${n("maxPrice", "Price to", 72)}${n("minChg", "Chg % from", 68)}${n("maxChg", "Chg % to", 68)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Mkt cap ($B)", 84) : ""}<label class="field">Price×Vol ($M)<select data-f="minDollarVol"><option value="">Any</option><option value="10" ${sc.filters.minDollarVol === 10 ? "selected" : ""}>&gt; $10M</option><option value="50" ${sc.filters.minDollarVol === 50 ? "selected" : ""}>&gt; $50M</option><option value="200" ${sc.filters.minDollarVol === 200 ? "selected" : ""}>&gt; $200M</option></select></label>${hasRelVol ? `<label class="field">Rel Vol<select data-f="minRelVol"><option value="">Any</option><option value="1.5" ${sc.filters.minRelVol === 1.5 ? "selected" : ""}>&gt; 1.5x</option><option value="2" ${sc.filters.minRelVol === 2 ? "selected" : ""}>&gt; 2x</option><option value="3" ${sc.filters.minRelVol === 3 ? "selected" : ""}>&gt; 3x</option></select></label>` : ""}${hasVal ? `<label class="field">P/E<select data-f="maxPe"><option value="">Any</option><option value="15" ${sc.filters.maxPe === 15 ? "selected" : ""}>&le; 15</option><option value="25" ${sc.filters.maxPe === 25 ? "selected" : ""}>&le; 25</option><option value="40" ${sc.filters.maxPe === 40 ? "selected" : ""}>&le; 40</option></select></label>` : ""}${hasFinviz ? `<label class="field">Analyst<select data-f="analyst"><option value="">Any</option><option value="sb" ${sc.filters.analyst === "sb" ? "selected" : ""}>Strong Buy</option><option value="buy" ${sc.filters.analyst === "buy" ? "selected" : ""}>Buy+</option></select></label>` : ""}
       ${sectors.length > 1 ? `<label class="field">Sector<select data-f="sector"><option value="">All</option>${sectors.map((s) => `<option ${s === sc.filters.sector ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
       <label class="field">Watchlist<select data-f="watchlist"><option value="">All</option>${Object.keys(app.state.watchlists).map((w) => `<option value="${esc(w)}" ${sc.filters.watchlist === w ? "selected" : ""}>${esc(w)}</option>`).join("")}</select></label>
-      ${hasRich ? `<button class="btn" id="scMoreBtn" style="align-self:end">${sc.moreFilters ? "Less filters ▴" : "More filters ▾"}</button>` : ""}
+      ${hasFinviz ? `<button class="btn" id="scMoreBtn" style="align-self:end">${sc.moreFilters ? "Less filters ▴" : "More filters ▾"}</button>` : ""}
       <button class="btn" id="scRefresh" style="align-self:end">Refresh</button></div>
-      ${hasRich && sc.moreFilters ? `<div class="row-flex" style="margin-top:8px">${n("minEpsQQ", "EPS Q/Q ≥ %", 78)}${n("minSalesQQ", "Sales Q/Q ≥ %", 82)}${n("maxPeg", "PEG ≤", 64)}${n("minRoe", "ROE ≥ %", 70)}${n("minDiv", "Div ≥ %", 68)}${n("maxDebt", "Debt/Eq ≤", 72)}${n("minPerfM", "1M Perf ≥ %", 80)}${n("maxRsi", "RSI ≤", 64)}</div>` : ""}
+      ${hasFinviz && sc.moreFilters ? `<div class="row-flex" style="margin-top:8px">${n("minEpsQQ", "EPS Q/Q ≥ %", 78)}${n("minSalesQQ", "Sales Q/Q ≥ %", 82)}${n("maxPeg", "PEG ≤", 64)}${n("minRoe", "ROE ≥ %", 70)}${n("minDiv", "Div ≥ %", 68)}${n("maxDebt", "Debt/Eq ≤", 72)}${n("minPerfM", "1M Perf ≥ %", 80)}${n("maxRsi", "RSI ≤", 64)}</div>` : ""}
       ${chips.length ? `<div class="sc-chips">${chips.map(([k, l]) => `<span class="sc-chip">${esc(l)}<button data-rmchip="${k}" title="Remove">×</button></span>`).join("")}<button class="btn small" id="scClearFilters">Clear all</button></div>` : ""}
       <div class="row-flex" style="margin-top:8px"><span class="hint-text">Technical filter:</span><div class="rules" id="scRule" style="margin:0">${ruleHtml(sc.rule)}</div><span class="hint-text">On</span><select class="in" id="scTf" style="width:auto">${["1h", "4h", "1D", "1W"].map((t) => `<option ${t === sc.tf ? "selected" : ""}>${t}</option>`).join("")}</select><button class="btn primary" id="scScan">Scan top 100</button>${sc.scan ? '<button class="btn" id="scClear">Clear scan</button>' : ""}</div></div>
       ${views.length > 1 ? `<div class="sc-views">${views.map(([k, l]) => `<button class="sc-view ${sc.view === k ? "on" : ""}" data-scview="${k}">${l}</button>`).join("")}</div>` : ""}
@@ -1409,7 +1416,10 @@ export function initPanels(app) {
     const box = $("#scTable");
     if (!box) return;
     const rows = filtered();
-    const hasRich = sc.rows.some((r) => r.relVol != null || r.pe != null);
+    const hasFinviz = sc.rows.some((r) => r.analystRecom != null || r.epsQQ != null || r.perfW != null || r.roe != null);
+    const hasRelVol = sc.rows.some((r) => r.relVol != null);
+    const hasVal = sc.rows.some((r) => r.pe != null || r.fwdPe != null || r.pb != null);
+    const hasDiv = sc.rows.some((r) => r.divYield != null);
     const pctTd = (v) => v == null ? "<td>—</td>" : `<td class="${v >= 0 ? "up" : "down"}">${fmtPct(v)}</td>`;
     const ratHtml = (v) => {
       if (v == null) return "<td>—</td>";
@@ -1423,11 +1433,12 @@ export function initPanels(app) {
       overview: [
         ["ticker", "Symbol"], ["name", "Name"], ["price", "Price"], ["changePct", "Change %"],
         ["volume", sc.universe === "crypto" ? "Volume (USDT)" : "Volume"],
-        ...(hasRich ? [["relVol", "Rel Vol"]] : []),
+        ...(hasRelVol ? [["relVol", "Rel Vol"]] : []),
         ...(isUS ? [["marketCap", "Market cap"]] : []),
-        ...(hasRich ? [["pe", "P/E"], ["divYield", "Div %"]] : []),
+        ...(hasVal ? [["pe", "P/E"]] : []),
+        ...(hasDiv ? [["divYield", "Div %"]] : []),
         ...(sc.universe !== "crypto" ? [["sector", "Sector"]] : []),
-        ...(hasRich ? [["analystRecom", "Analyst"]] : []),
+        ...(hasFinviz ? [["analystRecom", "Analyst"]] : []),
       ],
       performance: [
         ["ticker", "Symbol"], ["name", "Name"], ["price", "Price"], ["changePct", "Today"],
@@ -1435,18 +1446,20 @@ export function initPanels(app) {
       ],
       technicals: [
         ["ticker", "Symbol"], ["price", "Price"], ["changePct", "Change %"], ["volume", "Volume"],
-        ["relVol", "Rel Vol"], ["rsi", "RSI (14)"], ["sma20", "SMA 20"], ["sma50", "SMA 50"], ["sma200", "SMA 200"],
+        ...(hasRelVol ? [["relVol", "Rel Vol"]] : []),
+        ...(hasFinviz ? [["rsi", "RSI (14)"], ["sma20", "SMA 20"]] : []),
+        ["sma50", "SMA 50"], ["sma200", "SMA 200"],
       ],
       valuation: [
         ["ticker", "Symbol"], ["name", "Name"], ["marketCap", "Market cap"], ["pe", "P/E"],
-        ["fwdPe", "Fwd P/E"], ["peg", "PEG"], ["ps", "P/S"], ["pb", "P/B"], ["divYield", "Div %"],
+        ["fwdPe", "Fwd P/E"], ...(hasFinviz ? [["peg", "PEG"], ["ps", "P/S"]] : []), ["pb", "P/B"], ["divYield", "Div %"],
       ],
       profitability: [
         ["ticker", "Symbol"], ["name", "Name"], ["marketCap", "Market cap"], ["roe", "ROE %"],
         ["debtEq", "Debt/Eq"], ["epsQQ", "EPS Q/Q"], ["salesQQ", "Sales Q/Q"], ["shortFloat", "Short %"],
       ],
     };
-    const cols = colsByView[hasRich ? sc.view : "overview"] || colsByView.overview;
+    const cols = colsByView[sc.view] || colsByView.overview;
     const cellFor = (r, k) => {
       switch (k) {
         case "ticker": return `<td><b>${esc(r.ticker)}</b></td>`;
