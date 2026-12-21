@@ -492,6 +492,7 @@ export function initPanels(app) {
       }).join("");
       menu.innerHTML = `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Flag</span>${swatches}<button data-lc="" style="padding:2px 6px;font-size:11px;margin-left:2px" title="Clear flag">✕</button></div>
         <button data-wact="alert">Add alert on the list…</button>
+        <button data-wact="cols">Customize columns…</button>
         <button data-wact="copy">Make a copy…</button>
         <button data-wact="rename">Rename</button>
         <button data-wact="section">Add section</button>
@@ -536,6 +537,7 @@ export function initPanels(app) {
         if (!act) return;
         close();
         if (act === "alert") openAlertDialog({ scope: app.state.activeWatchlist });
+        else if (act === "cols") openWlColsModal();
         else if (act === "copy") copyList();
         else if (act === "rename") renameList();
         else if (act === "section") addSection();
@@ -656,6 +658,7 @@ export function initPanels(app) {
     };
     const rows = $("#wlRows");
     rows.onclick = (e) => {
+      if (e.target.closest("#wlColsBtn")) return openWlColsModal();
       const head = e.target.closest(".wl-list-head");
       if (head) {
         app.state.activeWatchlist = head.dataset.list;
@@ -789,6 +792,51 @@ export function initPanels(app) {
     rows.ondragend = () => { dragged = null; clearMarks(); rows.querySelector(".dragging")?.classList.remove("dragging"); };
     drawRows();
   }
+  function wlColsCfg() {
+    return {
+      price: true,
+      chg: true,
+      prePrice: true,
+      preChg: true,
+      vol: false,
+      ...(app.state.wlCols || {}),
+    };
+  }
+  function openWlColsModal() {
+    const c = wlColsCfg();
+    const defs = [
+      ["price", "Last price"],
+      ["chg", "Change %"],
+      ["prePrice", "Pre-market price (when available)"],
+      ["preChg", "Pre-market change % (when available)"],
+      ["vol", "Volume"],
+    ];
+    const card = app.modal(
+      "Watchlist columns",
+      `<div class="wl-col-opts">${defs
+        .map(
+          ([k, label]) =>
+            `<label class="wl-col-opt"><input type="checkbox" data-col="${k}" ${c[k] ? "checked" : ""}><span>${esc(label)}</span></label>`,
+        )
+        .join("")}</div>`,
+      { foot: '<button class="btn" data-reset>Defaults</button><button class="btn primary" data-ok>Done</button>' },
+    );
+    card.querySelectorAll("[data-col]").forEach((cb) => {
+      cb.onchange = () => {
+        app.state.wlCols = { ...wlColsCfg(), [cb.dataset.col]: cb.checked };
+        app.persist();
+        drawRows();
+      };
+    });
+    card.querySelector("[data-reset]").onclick = () => {
+      delete app.state.wlCols;
+      app.persist();
+      app.closeModal();
+      drawRows();
+    };
+    card.querySelector("[data-ok]").onclick = () => app.closeModal();
+  }
+
   function drawRows() {
     const box = $("#wlRows");
     if (!box) return;
@@ -797,11 +845,21 @@ export function initPanels(app) {
     const own = by === "own";
     const listFlags = app.state.wlListColors || {};
     const collapsed = app.state.wlCollapsed || {};
+    const cols = wlColsCfg();
     const activeSyms = shownLists(app.state.watchlists, app.state.activeWatchlist, showAll())
       .flatMap((l) => app.state.watchlists[l] || [])
       .filter((s) => !isSection(s));
-    const hasPre = activeSyms.some((s) => quotes[s]?.prePrice != null);
-    box.classList.toggle("has-pre", hasPre);
+    const hasPreData = activeSyms.some((s) => quotes[s]?.prePrice != null);
+    const showPrePx = cols.prePrice && hasPreData;
+    const showPreChg = cols.preChg && hasPreData;
+    const gridParts = ["1fr"];
+    if (cols.price) gridParts.push("auto");
+    if (cols.chg) gridParts.push("54px");
+    if (showPrePx) gridParts.push("auto");
+    if (showPreChg) gridParts.push("54px");
+    if (cols.vol) gridParts.push("52px");
+    gridParts.push("18px");
+    box.style.setProperty("--wl-grid", gridParts.join(" "));
     const row = (s, l) => {
       if (isSection(s)) {
         const isCol = !!collapsed[`${l}:${s}`];
@@ -809,14 +867,23 @@ export function initPanels(app) {
       }
       const q = quotes[s] || {};
       const live = app.prices[s] ?? q.price;
-      const preCols = hasPre
-        ? `<span class="pre-px">${q.prePrice != null ? fmtPrice(q.prePrice) : ""}</span><span class="pre-chg ${q.preChangePct >= 0 ? "up" : "down"}">${q.preChangePct != null ? fmtPct(q.preChangePct) : ""}</span>`
-        : "";
-      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span>${preCols}<button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+      const cells = [
+        cols.price ? `<span class="px">${fmtPrice(live)}</span>` : "",
+        cols.chg ? `<span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span>` : "",
+        showPrePx ? `<span class="pre-px">${q.prePrice != null ? fmtPrice(q.prePrice) : ""}</span>` : "",
+        showPreChg ? `<span class="pre-chg ${q.preChangePct >= 0 ? "up" : "down"}">${q.preChangePct != null ? fmtPct(q.preChangePct) : ""}</span>` : "",
+        cols.vol ? `<span class="wl-vol">${q.volume != null ? fmtNum(q.volume) : ""}</span>` : "",
+      ].join("");
+      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span>${cells}<button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
     };
-    const hdr = hasPre
-      ? `<div class="wl-cols"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Pre</span><span>Pre%</span><span></span></div>`
-      : "";
+    const hdrCells = [
+      cols.price ? "<span>Last</span>" : "",
+      cols.chg ? "<span>Chg%</span>" : "",
+      showPrePx ? "<span>Pre</span>" : "",
+      showPreChg ? "<span>Pre%</span>" : "",
+      cols.vol ? "<span>Vol</span>" : "",
+    ].join("");
+    const hdr = `<div class="wl-cols"><span>Symbol</span>${hdrCells}<button class="wl-cols-btn" id="wlColsBtn" title="Show/hide columns">⚙</button></div>`;
     const lists = app.state.watchlists;
     box.innerHTML = hdr + shownLists(lists, app.state.activeWatchlist, showAll())
       .map((l) => {
