@@ -1206,7 +1206,8 @@ export function initPanels(app) {
       sc.rows = [];
       app.toast(e.message, "err");
     }
-    drawScreener();
+    if (sc.rows.length) renderScreener();
+    else drawScreener();
   }
   const VOL_OPTS = [
     ["", "Any", null],
