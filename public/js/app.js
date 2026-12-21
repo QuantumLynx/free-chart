@@ -378,7 +378,7 @@ class App {
         (t, i) =>
           `${i === 1 ? "<hr>" : ""}<button data-tool="${t.id}" title="${t.label}"><svg viewBox="0 0 24 24">${t.icon}</svg></button>`,
       ).join("") +
-      '<hr><button data-act="alert" title="Alert when price crosses the selected line"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
+      '<hr><button data-act="alert" title="Create alert (selected line, SMA, or EMA)"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
       '<button data-act="clear" title="Remove all drawings on this symbol"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
     bar.onclick = (e) => {
@@ -842,10 +842,52 @@ class App {
 
   alertOnSelectedDrawing() {
     const d = this.active?.drawings.selected;
-    if (!d) return this.toast("Click a line on the chart first to select it.");
-    const right = this.lineOperandFor(d);
-    if (!right) return this.toast("Alerts work on trend lines, rays, extended and horizontal lines.");
-    this.panels.openAlertDialog({ rules: [{ left: { kind: "price", field: "close" }, op: "crosses", right }] });
+    if (d) {
+      const right = this.lineOperandFor(d);
+      if (!right) return this.toast("Alerts work on trend lines, rays, extended and horizontal lines.");
+      return this.panels.openAlertDialog({ rules: [{ left: { kind: "price", field: "close" }, op: "crosses", right }] });
+    }
+    const maInds = (this.active?.cfg.indicators || []).filter((x) => x.id === "sma" || x.id === "ema");
+    const activeHtml = maInds.length
+      ? `<h4>On this chart</h4><div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${maInds
+          .map((x, idx) => {
+            const len = Number(x.params?.length) || (x.id === "sma" ? 20 : 21);
+            return `<button class="btn" data-ma-idx="${idx}">Price crosses ${x.id.toUpperCase()} (${len})</button>`;
+          })
+          .join("")}</div>`
+      : "";
+    const defLen = Number(maInds[0]?.params?.length) || 50;
+    const defType = maInds[0]?.id || "sma";
+    const card = this.modal(
+      "Create chart alert",
+      `${activeHtml}<h4>Based on Moving Average (SMA / EMA)</h4><div class="form-grid"><label class="field">Indicator<select id="alMaType"><option value="sma" ${defType === "sma" ? "selected" : ""}>SMA (Simple Moving Average)</option><option value="ema" ${defType === "ema" ? "selected" : ""}>EMA (Exponential Moving Average)</option></select></label><label class="field">Length<input id="alMaLen" type="number" min="1" step="1" value="${defLen}"></label><label class="field">Condition<select id="alMaOp"><option value="crosses">Crosses</option><option value="crossesAbove">Crosses up</option><option value="crossesBelow">Crosses down</option></select></label></div><p class="hint-text">Tip: To alert on a drawn line instead, click the line on the chart first, then click the bell icon.</p>`,
+      {
+        foot: '<button class="btn" data-price>Price alert</button><button class="btn primary" data-ma-ok>Create MA alert</button>',
+      },
+    );
+    card.querySelectorAll("[data-ma-idx]").forEach((btn) => {
+      btn.onclick = () => {
+        const x = maInds[Number(btn.dataset.maIdx)];
+        const len = Number(x.params?.length) || (x.id === "sma" ? 20 : 21);
+        this.closeModal();
+        this.panels.openAlertDialog({
+          rules: [{ left: { kind: "price", field: "close" }, op: "crosses", right: { kind: "ind", id: x.id, params: { length: len }, output: "value" } }],
+        });
+      };
+    });
+    card.querySelector("[data-price]").onclick = () => {
+      this.closeModal();
+      this.panels.openAlertDialog();
+    };
+    card.querySelector("[data-ma-ok]").onclick = () => {
+      const id = card.querySelector("#alMaType").value;
+      const length = Math.max(1, Math.round(Number(card.querySelector("#alMaLen").value) || 20));
+      const op = card.querySelector("#alMaOp").value;
+      this.closeModal();
+      this.panels.openAlertDialog({
+        rules: [{ left: { kind: "price", field: "close" }, op, right: { kind: "ind", id, params: { length }, output: "value" } }],
+      });
+    };
   }
 
   // ---------- replay across charts ----------
