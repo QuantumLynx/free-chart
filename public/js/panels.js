@@ -709,7 +709,14 @@ export function initPanels(app) {
       const row = e.target.closest(".wl-row");
       if (row) {
         const r = row.getBoundingClientRect();
-        const after = e.clientY > r.top + r.height / 2;
+        const isSec = row.classList.contains("wl-sec");
+        const after = isSec ? e.clientY > r.top + r.height * 0.35 : e.clientY > r.top + r.height / 2;
+        if (isSec && after && !isSection(dragged?.sym)) {
+          const arr = app.state.watchlists[row.dataset.list] || [];
+          const idx = arr.indexOf(row.dataset.sym);
+          const nextSym = idx >= 0 ? arr[idx + 1] : undefined;
+          return { el: row, cls: "drop-after", list: row.dataset.list, before: nextSym, expandSec: row.dataset.sym };
+        }
         const next = after ? row.nextElementSibling : row;
         return { el: row, cls: after ? "drop-after" : "drop-before", list: row.dataset.list, before: next?.classList.contains("wl-row") ? next.dataset.sym : undefined };
       }
@@ -738,6 +745,9 @@ export function initPanels(app) {
       if (!t) return;
       e.preventDefault();
       if (moveSymbol(app.state.watchlists, dragged.list, dragged.sym, t.list, t.before)) {
+        if (t.expandSec && app.state.wlCollapsed) {
+          delete app.state.wlCollapsed[`${t.list}:${t.expandSec}`];
+        }
         app.persist();
         drawRows();
       }
