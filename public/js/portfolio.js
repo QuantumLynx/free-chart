@@ -518,13 +518,14 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         <button data-cash="tax">Taxes and fees…</button>
         <div class="ctx-sep"></div>
         <div class="wl-menu-sec">Upload in bulk</div>
+        ${app.settings.useFinviz !== false ? '<button data-bulk="finviz">From Finviz…</button>' : ""}
         <button data-bulk="csv">From file (.csv)…</button>
         <button data-bulk="paper">From Paper Trading…</button>`;
       document.body.appendChild(menu);
       const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); };
       const onOut = (ev) => { if (!menu.contains(ev.target)) close(); };
       window.addEventListener("mousedown", onOut, true);
-      menu.onclick = (ev) => {
+      menu.onclick = async (ev) => {
         const add = ev.target.closest("[data-add]")?.dataset.add;
         const cash = ev.target.closest("[data-cash]")?.dataset.cash;
         const bulk = ev.target.closest("[data-bulk]")?.dataset.bulk;
@@ -532,6 +533,22 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         if (add === "buy") openTradeModal(pf, "buy", "", rerender);
         else if (add) openSimpleModal(pf, add, rerender);
         else if (cash) openCashModal(pf, cash, rerender);
+        else if (bulk === "finviz") {
+          const pid = prompt("Paste Finviz Elite portfolio URL or ID (e.g. https://elite.finviz.com/portfolio?pid=12345):")?.trim();
+          if (!pid) return;
+          try {
+            app.toast("Importing from Finviz…");
+            const res = await api.post("/api/portfolio/import-finviz", { pid });
+            const txs = res.transactions || [];
+            if (!txs.length) return app.toast("No transactions found in that Finviz portfolio.", "err");
+            for (const tx of txs) pf.transactions.push({ id: uid(), ...tx });
+            app.persist();
+            rerender();
+            app.toast(`Imported ${txs.length} transaction(s) from Finviz.`);
+          } catch (err) {
+            app.toast(err.message, "err");
+          }
+        }
         else if (bulk === "csv") container.querySelector("#pfCsvIn").click();
         else if (bulk === "paper") {
           const paper = app.state.paper;
@@ -552,22 +569,44 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
       const f = e.target.files?.[0];
       if (!f) return;
       const text = await f.text();
+      const splitCsv = (line) => {
+        const out = [];
+        let cur = "", q = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') q = !q;
+          else if (ch === "," && !q) { out.push(cur.trim()); cur = ""; }
+          else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      };
       const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) return;
+      const first = splitCsv(lines[0]);
+      const hasHdr = first.some((c) => /^(ticker|symbol|transaction|side|shares|qty|quantity|cost|price)$/i.test(c));
+      const hdr = hasHdr ? first.map((c) => c.toLowerCase()) : null;
+      const idxOf = (...names) => hdr ? hdr.findIndex((h) => names.includes(h)) : -1;
+      const numOf = (v) => Number(String(v ?? "").replace(/[$,%\s]/g, "")) || 0;
       let added = 0;
-      for (const line of lines) {
-        const parts = line.split(",").map((x) => x.trim());
-        if (!parts[0] || /symbol/i.test(parts[0])) continue;
-        const sym = parts[0].includes(":") ? parts[0].toUpperCase() : `US:${parts[0].toUpperCase()}`;
-        const type = ["sell", "buy"].includes((parts[1] || "").toLowerCase()) ? parts[1].toLowerCase() : "buy";
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(parts[2] || "") ? parts[2] : new Date().toISOString().slice(0, 10);
-        const price = Number(parts[3]) || 0;
-        const qty = Number(parts[4]) || 0;
-        const commission = Number(parts[5]) || 0;
+      for (const line of lines.slice(hasHdr ? 1 : 0)) {
+        const parts = splitCsv(line);
+        const rawSym = hdr ? parts[idxOf("ticker", "symbol")] : parts[0];
+        if (!rawSym) continue;
+        const sym = rawSym.includes(":") ? rawSym.toUpperCase() : `US:${rawSym.toUpperCase()}`;
+        const rawType = hdr ? (parts[idxOf("transaction", "side", "type")] || "buy") : (parts[1] || "buy");
+        const type = rawType.toLowerCase().includes("sell") ? "sell" : "buy";
+        const rawDate = hdr ? parts[idxOf("date")] : parts[2];
+        const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+        const price = Math.abs(numOf(hdr ? (parts[idxOf("cost", "price", "avg price")] ?? 0) : parts[3]));
+        const qty = Math.abs(numOf(hdr ? (parts[idxOf("shares", "qty", "quantity")] ?? 0) : parts[4]));
+        const commission = Math.abs(numOf(hdr ? (parts[idxOf("commission", "fee")] ?? 0) : parts[5]));
         if (qty > 0 && price > 0) {
-          pf.transactions.push({ id: uid(), type, symbol: sym, date, price, qty, commission, notes: "CSV import" });
+          pf.transactions.push({ id: uid(), type, symbol: sym, date: parsedDate, price, qty, commission, notes: "CSV import" });
           added++;
         }
       }
+      e.target.value = "";
       app.persist();
       rerender();
       app.toast(`Imported ${added} transaction(s).`);
