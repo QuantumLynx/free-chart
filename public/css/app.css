@@ -2230,6 +2230,12 @@ body.has-ribbon .main {
 .sc-rat-b { color: #26a69a; }
 .sc-rat-n { color: var(--muted); }
 .sc-rat-s { color: var(--down); }
+.wl-flag { background: none; border: 0; padding: 0 4px 0 0; cursor: pointer; font-size: 12px; line-height: 1; opacity: 0.45; flex: none; }
+.wl-flag.set, .wl-flag:hover { opacity: 1; }
+.wl-sec { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-top: 1px solid var(--border); background: rgba(255,255,255,0.02); margin-top: 2px; }
+.wl-sec .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1; }
+.wl-sec .x:hover { color: var(--text); }
+.wl-list-flag { display: inline-block; width: 8px; height: 10px; border-radius: 1px; flex: none; }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }

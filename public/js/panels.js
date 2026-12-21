@@ -317,9 +317,39 @@ export function initPanels(app) {
     return app.state.watchlists[app.state.activeWatchlist] || [];
   }
   const showAll = () => !!app.state.watchlistShowAll;
+  const WL_COLORS = [
+    ["#ef5350", "Red"],
+    ["#26a69a", "Green"],
+    ["#3b82f6", "Blue"],
+    ["#f59e0b", "Amber"],
+    ["#ab47bc", "Purple"],
+    ["", "Clear"],
+  ];
+  const isSection = (s) => String(s).startsWith("###");
+  const sectionName = (s) => String(s).slice(3);
+  function openColorPopover(anchor, curColor, onPick) {
+    document.querySelector(".chart-ctx")?.remove();
+    const r = anchor.getBoundingClientRect();
+    const pop = document.createElement("div");
+    pop.className = "chart-ctx";
+    pop.style.left = `${Math.min(window.innerWidth - 160, r.left)}px`;
+    pop.style.top = `${r.bottom + 4}px`;
+    pop.innerHTML = `<div class="ctx-colors">${WL_COLORS.filter(([c]) => c).map(([c, l]) => `<button class="ctx-swatch" data-c="${c}" style="background:${c};${curColor === c ? "outline:2px solid #fff;" : ""}" title="${l}"></button>`).join("")}<button data-c="" style="padding:2px 6px;font-size:11px;margin-left:2px" title="Clear flag">✕</button></div>`;
+    document.body.appendChild(pop);
+    const close = () => { pop.remove(); window.removeEventListener("mousedown", onOut, true); };
+    const onOut = (ev) => { if (!pop.contains(ev.target)) close(); };
+    window.addEventListener("mousedown", onOut, true);
+    pop.onclick = (ev) => {
+      const b = ev.target.closest("[data-c]");
+      if (!b) return;
+      close();
+      onPick(b.dataset.c);
+    };
+  }
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
-    side.innerHTML = `<div class="wl-head"><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlRen" title="Rename this list">Rename</button><button class="btn small" id="wlDel" title="Delete this list">Delete</button></div>
+    const listCol = (app.state.wlListColors ||= {})[app.state.activeWatchlist] || "";
+    side.innerHTML = `<div class="wl-head"><button class="btn small" id="wlListColBtn" title="List flag color" style="padding:3px 6px"><span class="wl-list-flag" style="background:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.4}"></span></button><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlMenuBtn" title="Watchlist actions">⋯</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSel").onchange = (e) => {
       app.state.watchlistShowAll = !e.target.value;
@@ -333,35 +363,124 @@ export function initPanels(app) {
       app.persist();
       drawRows();
     };
-    $("#wlNew").onclick = () => {
+    $("#wlListColBtn").onclick = (e) => {
+      openColorPopover(e.currentTarget, listCol, (c) => {
+        app.state.wlListColors ||= {};
+        if (c) app.state.wlListColors[app.state.activeWatchlist] = c;
+        else delete app.state.wlListColors[app.state.activeWatchlist];
+        app.persist();
+        renderWatchlist();
+      });
+    };
+    const createList = () => {
       const n = prompt("Name for the new list:");
       if (!n || app.state.watchlists[n]) return;
       app.state.watchlists[n] = [];
       app.state.activeWatchlist = n;
+      app.state.watchlistShowAll = false;
       app.persist();
       renderWatchlist();
     };
-    $("#wlRen").onclick = () => {
+    const renameList = () => {
       const oldName = app.state.activeWatchlist;
       const n = prompt(`Rename "${oldName}" to:`, oldName)?.trim();
       if (!n || n === oldName) return;
       if (app.state.watchlists[n]) return app.toast("A list with that name already exists.", "err");
       const next = {};
-      for (const [k, v] of Object.entries(app.state.watchlists)) {
-        next[k === oldName ? n : k] = v;
-      }
+      for (const [k, v] of Object.entries(app.state.watchlists)) next[k === oldName ? n : k] = v;
       app.state.watchlists = next;
+      if (app.state.wlListColors?.[oldName]) {
+        app.state.wlListColors[n] = app.state.wlListColors[oldName];
+        delete app.state.wlListColors[oldName];
+      }
       app.state.activeWatchlist = n;
       app.persist();
       renderWatchlist();
     };
-    $("#wlDel").onclick = () => {
+    const copyList = () => {
+      const src = app.state.activeWatchlist;
+      const n = prompt("Name for the copy:", `${src} copy`)?.trim();
+      if (!n) return;
+      if (app.state.watchlists[n]) return app.toast("A list with that name already exists.", "err");
+      app.state.watchlists[n] = [...(app.state.watchlists[src] || [])];
+      if (app.state.wlListColors?.[src]) app.state.wlListColors[n] = app.state.wlListColors[src];
+      app.state.activeWatchlist = n;
+      app.state.watchlistShowAll = false;
+      app.persist();
+      renderWatchlist();
+    };
+    const addSection = () => {
+      const s = prompt("Section title (e.g. Tech, Swing, Long-term):")?.trim();
+      if (!s) return;
+      app.state.watchlistShowAll = false;
+      app.state.watchlistSort = "own";
+      wlSymbols().push(`###${s}`);
+      app.persist();
+      renderWatchlist();
+    };
+    const clearList = () => {
+      const curName = app.state.activeWatchlist;
+      if (!confirm(`Remove all symbols from "${curName}"?`)) return;
+      app.state.watchlists[curName] = [];
+      app.persist();
+      renderWatchlist();
+    };
+    const deleteList = () => {
       if (names.length < 2) return app.toast("Keep at least one list.");
       if (!confirm(`Delete the list "${app.state.activeWatchlist}"?`)) return;
       delete app.state.watchlists[app.state.activeWatchlist];
       app.state.activeWatchlist = Object.keys(app.state.watchlists)[0];
       app.persist();
       renderWatchlist();
+    };
+    $("#wlFileIn").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      const rawTokens = text.split(/[\r\n,;]+/).map((x) => x.trim().replace(/^["']|["']$/g, "")).filter((x) => x && !/^symbol$|^ticker$/i.test(x));
+      if (!rawTokens.length) return app.toast("No symbols found in file.", "err");
+      const list = wlSymbols();
+      let added = 0;
+      for (const tok of rawTokens.slice(0, 100)) {
+        if (tok.startsWith("###")) { list.push(tok); added++; continue; }
+        try {
+          const r = await api.get(`/api/resolve?symbol=${encodeURIComponent(tok)}`);
+          if (!list.includes(r.id)) { list.push(r.id); added++; }
+        } catch { /* skip unresolved */ }
+      }
+      app.persist();
+      drawRows();
+      refreshQuotes();
+      app.toast(`Imported ${added} item${added === 1 ? "" : "s"} into ${app.state.activeWatchlist}.`);
+    };
+    $("#wlNew").onclick = createList;
+    $("#wlMenuBtn").onclick = (e) => {
+      document.querySelector(".chart-ctx")?.remove();
+      const r = e.currentTarget.getBoundingClientRect();
+      const menu = document.createElement("div");
+      menu.className = "chart-ctx";
+      menu.style.minWidth = "190px";
+      menu.style.left = `${Math.max(8, r.right - 190)}px`;
+      menu.style.top = `${r.bottom + 4}px`;
+      menu.innerHTML = `<button data-wact="alert">Add alert on the list…</button><button data-wact="copy">Make a copy…</button><button data-wact="rename">Rename</button><button data-wact="section">Add section</button><button data-wact="clear">Clear list</button><div class="ctx-sep"></div><button data-wact="new">Create new list…</button><button data-wact="upload">Upload list (.txt / .csv)…</button><button data-wact="export">Download list</button><div class="ctx-sep"></div><button data-wact="del" style="color:var(--down)">Delete list</button>`;
+      document.body.appendChild(menu);
+      const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); };
+      const onOut = (ev) => { if (!menu.contains(ev.target)) close(); };
+      window.addEventListener("mousedown", onOut, true);
+      menu.onclick = (ev) => {
+        const act = ev.target.closest("[data-wact]")?.dataset.wact;
+        if (!act) return;
+        close();
+        if (act === "alert") openAlertDialog({ scope: app.state.activeWatchlist });
+        else if (act === "copy") copyList();
+        else if (act === "rename") renameList();
+        else if (act === "section") addSection();
+        else if (act === "clear") clearList();
+        else if (act === "new") createList();
+        else if (act === "upload") $("#wlFileIn").click();
+        else if (act === "export") download(`${app.state.activeWatchlist}.txt`, wlSymbols().map((s) => isSection(s) ? s : ticker(s)).join("\n"), "text/plain");
+        else if (act === "del") deleteList();
+      };
     };
     const wlIn = $("#wlAdd"),
       wlDrop = $("#wlDrop");
@@ -457,12 +576,25 @@ export function initPanels(app) {
       }
       const row = e.target.closest(".wl-row");
       if (!row) return;
+      if (e.target.closest(".wl-flag")) {
+        e.stopPropagation();
+        const sym = row.dataset.sym;
+        const curFlag = (app.state.wlFlags ||= {})[sym] || "";
+        return openColorPopover(e.target.closest(".wl-flag"), curFlag, (c) => {
+          app.state.wlFlags ||= {};
+          if (c) app.state.wlFlags[sym] = c;
+          else delete app.state.wlFlags[sym];
+          app.persist();
+          drawRows();
+        });
+      }
       if (e.target.closest(".x")) {
         const l = row.dataset.list;
         app.state.watchlists[l] = app.state.watchlists[l].filter((s) => s !== row.dataset.sym);
         app.persist();
         return drawRows();
       }
+      if (isSection(row.dataset.sym)) return;
       app.setSymbol(row.dataset.sym);
     };
     // Drag a row to reorder it, or onto another list (in "All lists") to move it there.
@@ -514,22 +646,31 @@ export function initPanels(app) {
     const cur = app.active?.cfg.symbol;
     const by = app.state.watchlistSort || "own";
     const own = by === "own";
+    const flags = app.state.wlFlags || {};
+    const listFlags = app.state.wlListColors || {};
     const row = (s, l) => {
+      if (isSection(s)) {
+        return `<div class="wl-row wl-sec" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}"><span>${esc(sectionName(s))}</span><button class="x" title="Remove section">×</button></div>`;
+      }
       const q = quotes[s] || {};
       const live = app.prices[s] ?? q.price;
-      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span><button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+      const fc = flags[s] || "";
+      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><button class="wl-flag ${fc ? "set" : ""}" title="Flag color" style="${fc ? `color:${esc(fc)}` : ""}">⚑</button><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span><button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
     };
     const lists = app.state.watchlists;
     box.innerHTML = shownLists(lists, app.state.activeWatchlist, showAll())
       .map((l) => {
-        const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${esc(l)} <span class="muted">${lists[l].length}</span></div>` : "";
-        const body = sortSymbols(lists[l], by, { ...quotes, ...Object.fromEntries(lists[l].filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
+        const lc = listFlags[l];
+        const symCount = lists[l].filter((s) => !isSection(s)).length;
+        const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span class="wl-list-flag" style="background:${esc(lc)};margin-right:5px"></span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
+        const itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
+        const body = sortSymbols(itemsForList, by, { ...quotes, ...Object.fromEntries(itemsForList.filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
         return `<div class="wl-list" data-list="${esc(l)}">${head}${body}</div>`;
       })
       .join("");
   }
   async function refreshQuotes() {
-    const shown = shownLists(app.state.watchlists, app.state.activeWatchlist, showAll()).flatMap((l) => app.state.watchlists[l]);
+    const shown = shownLists(app.state.watchlists, app.state.activeWatchlist, showAll()).flatMap((l) => app.state.watchlists[l]).filter((s) => !isSection(s));
     const syms = [...new Set([...shown, ...paperSymbols()])];
     if (!syms.length) return;
     try {
