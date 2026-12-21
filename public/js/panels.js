@@ -1181,12 +1181,13 @@ export function initPanels(app) {
 
   // ======================= SCREENER =======================
   const sc = {
-    universe: "crypto",
+    universe: "us",
     rows: [],
     sort: "volume",
     dir: -1,
     view: "overview",
     preset: "all",
+    moreFilters: false,
     filters: {},
     scan: null,
     rule: {
@@ -1243,6 +1244,12 @@ export function initPanels(app) {
           (f.minRelVol == null || (r.relVol || 0) >= f.minRelVol) &&
           (f.maxPe == null || (r.pe != null && r.pe > 0 && r.pe <= f.maxPe)) &&
           (f.minEpsQQ == null || (r.epsQQ != null && r.epsQQ >= f.minEpsQQ)) &&
+          (f.minSalesQQ == null || (r.salesQQ != null && r.salesQQ >= f.minSalesQQ)) &&
+          (f.maxPeg == null || (r.peg != null && r.peg > 0 && r.peg <= f.maxPeg)) &&
+          (f.minRoe == null || (r.roe != null && r.roe >= f.minRoe)) &&
+          (f.minDiv == null || (r.divYield != null && r.divYield >= f.minDiv)) &&
+          (f.maxDebt == null || (r.debtEq != null && r.debtEq <= f.maxDebt)) &&
+          (f.minPerfM == null || (r.perfM != null && r.perfM >= f.minPerfM)) &&
           (f.maxRsi == null || (r.rsi != null && r.rsi <= f.maxRsi)) &&
           (!f.analyst || (r.analystRecom != null && r.analystRecom <= (f.analyst === "sb" ? 1.5 : 2.5))) &&
           (!f.sector || r.sector === f.sector) &&
@@ -1277,6 +1284,12 @@ export function initPanels(app) {
     if (sc.filters.minDollarVol != null) chips.push(["minDollarVol", `Price × vol ≥ $${sc.filters.minDollarVol}M`]);
     if (sc.filters.maxPe != null) chips.push(["maxPe", `P/E ≤ ${sc.filters.maxPe}`]);
     if (sc.filters.minEpsQQ != null) chips.push(["minEpsQQ", `EPS Q/Q ≥ ${sc.filters.minEpsQQ}%`]);
+    if (sc.filters.minSalesQQ != null) chips.push(["minSalesQQ", `Sales Q/Q ≥ ${sc.filters.minSalesQQ}%`]);
+    if (sc.filters.maxPeg != null) chips.push(["maxPeg", `PEG ≤ ${sc.filters.maxPeg}`]);
+    if (sc.filters.minRoe != null) chips.push(["minRoe", `ROE ≥ ${sc.filters.minRoe}%`]);
+    if (sc.filters.minDiv != null) chips.push(["minDiv", `Div ≥ ${sc.filters.minDiv}%`]);
+    if (sc.filters.maxDebt != null) chips.push(["maxDebt", `Debt/Eq ≤ ${sc.filters.maxDebt}`]);
+    if (sc.filters.minPerfM != null) chips.push(["minPerfM", `1M ≥ ${sc.filters.minPerfM}%`]);
     if (sc.filters.maxRsi != null) chips.push(["maxRsi", `RSI ≤ ${sc.filters.maxRsi}`]);
     if (sc.filters.analyst) chips.push(["analyst", sc.filters.analyst === "sb" ? "Analyst: Strong Buy" : "Analyst: Buy+"]);
     if (sc.filters.wlOnly) chips.push(["wlOnly", "Watchlist only"]);
@@ -1294,7 +1307,9 @@ export function initPanels(app) {
       <label class="field">Search<input data-f="q" value="${esc(sc.filters.q || "")}" style="width:110px"></label>
       ${n("minPrice", "Price from", 72)}${n("maxPrice", "Price to", 72)}${n("minChg", "Chg % from", 68)}${n("maxChg", "Chg % to", 68)}<label class="field">Volume<select data-f="vol">${VOL_OPTS.map(([k, l]) => `<option value="${k}" ${k === (sc.filters.vol || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>${["us", "etf"].includes(sc.universe) ? n("minCap", "Mkt cap ($B)", 84) : ""}<label class="field">Price×Vol ($M)<select data-f="minDollarVol"><option value="">Any</option><option value="10" ${sc.filters.minDollarVol === 10 ? "selected" : ""}>&gt; $10M</option><option value="50" ${sc.filters.minDollarVol === 50 ? "selected" : ""}>&gt; $50M</option><option value="200" ${sc.filters.minDollarVol === 200 ? "selected" : ""}>&gt; $200M</option></select></label>${hasRich ? `<label class="field">Rel Vol<select data-f="minRelVol"><option value="">Any</option><option value="1.5" ${sc.filters.minRelVol === 1.5 ? "selected" : ""}>&gt; 1.5x</option><option value="2" ${sc.filters.minRelVol === 2 ? "selected" : ""}>&gt; 2x</option><option value="3" ${sc.filters.minRelVol === 3 ? "selected" : ""}>&gt; 3x</option></select></label><label class="field">P/E<select data-f="maxPe"><option value="">Any</option><option value="15" ${sc.filters.maxPe === 15 ? "selected" : ""}>&le; 15</option><option value="25" ${sc.filters.maxPe === 25 ? "selected" : ""}>&le; 25</option><option value="40" ${sc.filters.maxPe === 40 ? "selected" : ""}>&le; 40</option></select></label><label class="field">Analyst<select data-f="analyst"><option value="">Any</option><option value="sb" ${sc.filters.analyst === "sb" ? "selected" : ""}>Strong Buy</option><option value="buy" ${sc.filters.analyst === "buy" ? "selected" : ""}>Buy+</option></select></label>` : ""}
       ${sectors.length > 1 ? `<label class="field">Sector<select data-f="sector"><option value="">All</option>${sectors.map((s) => `<option ${s === sc.filters.sector ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>` : ""}
+      ${hasRich ? `<button class="btn" id="scMoreBtn" style="align-self:end">${sc.moreFilters ? "Less filters ▴" : "More filters ▾"}</button>` : ""}
       <button class="btn" id="scRefresh" style="align-self:end">Refresh</button></div>
+      ${hasRich && sc.moreFilters ? `<div class="row-flex" style="margin-top:8px">${n("minEpsQQ", "EPS Q/Q ≥ %", 78)}${n("minSalesQQ", "Sales Q/Q ≥ %", 82)}${n("maxPeg", "PEG ≤", 64)}${n("minRoe", "ROE ≥ %", 70)}${n("minDiv", "Div ≥ %", 68)}${n("maxDebt", "Debt/Eq ≤", 72)}${n("minPerfM", "1M Perf ≥ %", 80)}${n("maxRsi", "RSI ≤", 64)}</div>` : ""}
       ${chips.length ? `<div class="sc-chips">${chips.map(([k, l]) => `<span class="sc-chip">${esc(l)}<button data-rmchip="${k}" title="Remove">×</button></span>`).join("")}<button class="btn small" id="scClearFilters">Clear all</button></div>` : ""}
       <div class="row-flex" style="margin-top:8px"><span class="hint-text">Technical filter:</span><div class="rules" id="scRule" style="margin:0">${ruleHtml(sc.rule)}</div><span class="hint-text">On</span><select class="in" id="scTf" style="width:auto">${["1h", "4h", "1D", "1W"].map((t) => `<option ${t === sc.tf ? "selected" : ""}>${t}</option>`).join("")}</select><button class="btn primary" id="scScan">Scan top 100</button>${sc.scan ? '<button class="btn" id="scClear">Clear scan</button>' : ""}</div></div>
       ${views.length > 1 ? `<div class="sc-views">${views.map(([k, l]) => `<button class="sc-view ${sc.view === k ? "on" : ""}" data-scview="${k}">${l}</button>`).join("")}</div>` : ""}
@@ -1338,6 +1353,8 @@ export function initPanels(app) {
         renderScreener();
       };
     });
+    const moreBtn = $("#scMoreBtn");
+    if (moreBtn) moreBtn.onclick = () => { sc.moreFilters = !sc.moreFilters; renderScreener(); };
     bottom.querySelectorAll("[data-f]").forEach((el) => {
       el.oninput = () => {
         const v = el.value.trim();
