@@ -351,7 +351,7 @@ export function initPanels(app) {
     const listFlags = app.state.wlListColors || {};
     const listCol = listFlags[app.state.activeWatchlist] || "";
     const activeLabel = showAll() ? "All lists" : app.state.activeWatchlist;
-    side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
+    side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="font-size:15px;line-height:1;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSort").onchange = (e) => {
       app.state.watchlistSort = e.target.value;
@@ -454,7 +454,7 @@ export function initPanels(app) {
       const listItems = names.map((n) => {
         const c = listFlags[n] || "";
         const isAct = !showAll() && n === app.state.activeWatchlist;
-        return `<button class="wl-menu-item ${isAct ? "active" : ""}" data-pick="${esc(n)}"><span>${esc(n)}</span><span style="color:${c || "var(--muted)"};opacity:${c ? 1 : 0.35}">⚑</span></button>`;
+        return `<button class="wl-menu-item ${isAct ? "active" : ""}" data-pick="${esc(n)}"><span>${esc(n)}</span><span style="font-size:15px;line-height:1;color:${c || "var(--muted)"};opacity:${c ? 1 : 0.35}">⚑</span></button>`;
       }).join("");
       menu.innerHTML = `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Flag</span>${swatches}<button data-lc="" style="padding:2px 6px;font-size:11px;margin-left:2px" title="Clear flag">✕</button></div>
         <button data-wact="alert">Add alert on the list…</button>
