@@ -120,12 +120,12 @@ export function computePortfolio(pf, quotes = {}) {
     if (p.qty <= 1e-8) continue;
     const q = quotes[p.symbol] || {};
     const avgPrice = p.qty > 0 ? p.costBasis / p.qty : 0;
-    const lastPrice = q.price ?? avgPrice;
+    const lastPrice = q.prePrice ?? q.price ?? avgPrice;
     const value = p.qty * lastPrice;
     const invested = p.costBasis;
     const unrealized = value - invested;
     const unrealizedPct = invested > 0 ? (unrealized / invested) * 100 : 0;
-    const chgPct = q.changePct ?? 0;
+    const chgPct = q.prePrice != null ? (q.preChangePct ?? 0) : (q.changePct ?? 0);
     const prevPrice = chgPct !== -100 ? lastPrice / (1 + chgPct / 100) : lastPrice;
     const daily = p.qty * (lastPrice - prevPrice);
     const totalGain = unrealized + p.realized + p.dividends - p.commission;
@@ -497,6 +497,7 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         <div class="ctx-sep"></div>
         <button data-pact="new">+ Create portfolio…</button>
         <button data-pact="rename">Rename portfolio…</button>
+        <button data-pact="clear" style="color:var(--down)">Clear all transactions</button>
         ${app.state.portfolios.length > 1 ? '<button data-pact="del" style="color:var(--down)">Delete portfolio</button>' : ""}`;
       document.body.appendChild(menu);
       const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); };
@@ -519,6 +520,11 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
           const n = prompt("Rename portfolio:", pf.name)?.trim();
           if (!n) return;
           pf.name = n;
+          app.persist();
+          rerender();
+        } else if (pact === "clear") {
+          if (!confirm(`Clear all ${pf.transactions.length} transactions in "${pf.name}"?`)) return;
+          pf.transactions = [];
           app.persist();
           rerender();
         } else if (pact === "del") {
@@ -610,32 +616,62 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
       const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       if (!lines.length) return;
       const first = splitCsv(lines[0]);
-      const hasHdr = first.some((c) => /^(ticker|symbol|transaction|side|shares|qty|quantity|cost|price)$/i.test(c));
+      const hasHdr = first.some((c) => /^(ticker|symbol|transaction|side|shares|qty|quantity|cost|avg\.?\s*cost|price)$/i.test(c));
       const hdr = hasHdr ? first.map((c) => c.toLowerCase()) : null;
-      const idxOf = (...names) => hdr ? hdr.findIndex((h) => names.includes(h)) : -1;
+      const idxOf = (...names) => {
+        if (!hdr) return -1;
+        for (const n of names) {
+          const i = hdr.indexOf(n);
+          if (i >= 0) return i;
+        }
+        return -1;
+      };
       const numOf = (v) => Number(String(v ?? "").replace(/[$,%\s]/g, "")) || 0;
+      const today = new Date().toISOString().slice(0, 10);
       let added = 0;
+      let buyCostTotal = 0;
+      let hasExplicitDeposit = false;
+      const imported = [];
       for (const line of lines.slice(hasHdr ? 1 : 0)) {
         const parts = splitCsv(line);
-        const rawSym = hdr ? parts[idxOf("ticker", "symbol")] : parts[0];
-        if (!rawSym) continue;
-        const sym = rawSym.includes(":") ? rawSym.toUpperCase() : `US:${rawSym.toUpperCase()}`;
+        const rawSym = (hdr ? parts[idxOf("ticker", "symbol")] : parts[0]) || "";
+        const symUpper = rawSym.trim().toUpperCase();
+        if (!symUpper || symUpper.startsWith("SUMMARY")) continue;
+        if (symUpper === "$CASH" || symUpper === "CASH") {
+          const amt = Math.abs(numOf(hdr ? parts[idxOf("market value", "total cost", "amount", "value", "price")] : parts[3]));
+          if (amt > 0) {
+            imported.push({ id: uid(), type: "deposit", date: today, amount: amt, currency: pf.currency || "USD", notes: "Cash balance (CSV)" });
+            hasExplicitDeposit = true;
+            added++;
+          }
+          continue;
+        }
+        const sym = symUpper.includes(":") ? symUpper : `US:${symUpper}`;
         const rawType = hdr ? (parts[idxOf("transaction", "side", "type")] || "buy") : (parts[1] || "buy");
         const type = rawType.toLowerCase().includes("sell") ? "sell" : "buy";
         const rawDate = hdr ? parts[idxOf("date")] : parts[2];
-        const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-        const price = Math.abs(numOf(hdr ? (parts[idxOf("cost", "price", "avg price")] ?? 0) : parts[3]));
-        const qty = Math.abs(numOf(hdr ? (parts[idxOf("shares", "qty", "quantity")] ?? 0) : parts[4]));
-        const commission = Math.abs(numOf(hdr ? (parts[idxOf("commission", "fee")] ?? 0) : parts[5]));
+        const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString().slice(0, 10) : today;
+        const priceIdx = idxOf("avg. cost", "avg cost", "cost", "avg price", "price");
+        const price = Math.abs(numOf(hdr ? (priceIdx >= 0 ? parts[priceIdx] : 0) : parts[3]));
+        const qtyIdx = idxOf("shares", "qty", "quantity");
+        const qty = Math.abs(numOf(hdr ? (qtyIdx >= 0 ? parts[qtyIdx] : 0) : parts[4]));
+        const commIdx = idxOf("commission", "fee");
+        const commission = Math.abs(numOf(hdr ? (commIdx >= 0 ? parts[commIdx] : 0) : parts[5]));
         if (qty > 0 && price > 0) {
-          pf.transactions.push({ id: uid(), type, symbol: sym, date: parsedDate, price, qty, commission, notes: "CSV import" });
+          imported.push({ id: uid(), type, symbol: sym, date: parsedDate, price, qty, commission, notes: "CSV import" });
+          if (type === "buy") buyCostTotal += qty * price + commission;
           added++;
         }
       }
+      // If importing holdings/buys without deposit rows covering the cost, fund the buys so cash doesn't go negative.
+      if (buyCostTotal > 0 && (!hasExplicitDeposit || imported.some((x) => x.notes === "Cash balance (CSV)"))) {
+        pf.transactions.push({ id: uid(), type: "deposit", date: today, amount: Number(buyCostTotal.toFixed(2)), currency: pf.currency || "USD", notes: "Initial funding for CSV positions" });
+      }
+      for (const tx of imported) pf.transactions.push(tx);
       e.target.value = "";
       app.persist();
       rerender();
-      app.toast(`Imported ${added} transaction(s).`);
+      app.toast(`Imported ${added} item(s).`);
     };
 
     container.querySelectorAll("[data-ptab]").forEach((b) => {
