@@ -414,7 +414,6 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
           </div>
         </div>
         <div class="pf-top-r">
-          ${app.settings.useFinviz !== false ? `<div class="pf-fv-bar"><input class="in pf-fv-in" id="pfFvPid" placeholder="Finviz PID or URL" value="${esc(pf.finvizPid || "")}" title="Paste Finviz portfolio URL or PID (saved locally)"><button class="btn" id="pfFvImport">Import Finviz</button></div>` : ""}
           <button class="btn primary" id="pfAddBtn">Add ▾</button>
           <input type="file" id="pfCsvIn" accept=".csv,.txt" style="display:none">
         </div>
@@ -441,35 +440,6 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
     </div>`;
 
     const rerender = () => render(container);
-
-    const runFinvizImport = async (pidVal) => {
-      const pid = String(pidVal || "").trim();
-      if (!pid) {
-        container.querySelector("#pfFvPid")?.focus();
-        return app.toast("Paste your Finviz portfolio URL or PID in the box.", "err");
-      }
-      try {
-        app.toast("Importing from Finviz…");
-        const res = await api.post("/api/portfolio/import-finviz", { pid });
-        const txs = res.transactions || [];
-        if (!txs.length) return app.toast("No transactions found in that Finviz portfolio.", "err");
-        pf.finvizPid = pid;
-        for (const tx of txs) pf.transactions.push({ id: uid(), ...tx });
-        app.persist();
-        rerender();
-        app.toast(`Imported ${txs.length} transaction(s) from Finviz.`);
-      } catch (err) {
-        app.toast(err.message, "err");
-      }
-    };
-
-    const fvBtn = container.querySelector("#pfFvImport");
-    if (fvBtn) {
-      fvBtn.onclick = () => runFinvizImport(container.querySelector("#pfFvPid")?.value);
-      container.querySelector("#pfFvPid").onkeydown = (ev) => {
-        if (ev.key === "Enter") runFinvizImport(ev.target.value);
-      };
-    }
 
     // Portfolio switcher menu
     container.querySelector("#pfSwitchBtn").onclick = (e) => {
@@ -548,14 +518,13 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         <button data-cash="tax">Taxes and fees…</button>
         <div class="ctx-sep"></div>
         <div class="wl-menu-sec">Upload in bulk</div>
-        ${app.settings.useFinviz !== false ? '<button data-bulk="finviz">From Finviz…</button>' : ""}
         <button data-bulk="csv">From file (.csv)…</button>
         <button data-bulk="paper">From Paper Trading…</button>`;
       document.body.appendChild(menu);
       const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); };
       const onOut = (ev) => { if (!menu.contains(ev.target)) close(); };
       window.addEventListener("mousedown", onOut, true);
-      menu.onclick = async (ev) => {
+      menu.onclick = (ev) => {
         const add = ev.target.closest("[data-add]")?.dataset.add;
         const cash = ev.target.closest("[data-cash]")?.dataset.cash;
         const bulk = ev.target.closest("[data-bulk]")?.dataset.bulk;
@@ -563,10 +532,6 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         if (add === "buy") openTradeModal(pf, "buy", "", rerender);
         else if (add) openSimpleModal(pf, add, rerender);
         else if (cash) openCashModal(pf, cash, rerender);
-        else if (bulk === "finviz") {
-          const pid = container.querySelector("#pfFvPid")?.value?.trim() || pf.finvizPid;
-          await runFinvizImport(pid);
-        }
         else if (bulk === "csv") container.querySelector("#pfCsvIn").click();
         else if (bulk === "paper") {
           const paper = app.state.paper;

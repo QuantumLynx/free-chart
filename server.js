@@ -389,10 +389,6 @@ async function handle(req, res) {
           outputs: (d.outputs || []).map((o) => o.key),
         })),
       );
-    if (p === "/api/portfolio/import-finviz" && req.method === "POST") {
-      const body = await readBody(req, 16e3);
-      return send(res, 200, { transactions: await feeds.finvizPortfolio(body?.pid) });
-    }
     if (p === "/api/watchlist/import-tv" && req.method === "POST") {
       const body = await readBody(req, 64e3);
       let u;
