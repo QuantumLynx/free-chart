@@ -349,7 +349,7 @@ export function initPanels(app) {
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
     const listCol = (app.state.wlListColors ||= {})[app.state.activeWatchlist] || "";
-    side.innerHTML = `<div class="wl-head"><button class="btn small" id="wlListColBtn" title="List flag color" style="padding:3px 6px"><span class="wl-list-flag" style="background:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.4}"></span></button><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlMenuBtn" title="Watchlist actions">⋯</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
+    side.innerHTML = `<div class="wl-head"><button class="btn small" id="wlListColBtn" title="List flag color" style="padding:3px 7px;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</button><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlMenuBtn" title="Watchlist actions">⋯</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSel").onchange = (e) => {
       app.state.watchlistShowAll = !e.target.value;
@@ -576,18 +576,6 @@ export function initPanels(app) {
       }
       const row = e.target.closest(".wl-row");
       if (!row) return;
-      if (e.target.closest(".wl-flag")) {
-        e.stopPropagation();
-        const sym = row.dataset.sym;
-        const curFlag = (app.state.wlFlags ||= {})[sym] || "";
-        return openColorPopover(e.target.closest(".wl-flag"), curFlag, (c) => {
-          app.state.wlFlags ||= {};
-          if (c) app.state.wlFlags[sym] = c;
-          else delete app.state.wlFlags[sym];
-          app.persist();
-          drawRows();
-        });
-      }
       if (e.target.closest(".x")) {
         const l = row.dataset.list;
         app.state.watchlists[l] = app.state.watchlists[l].filter((s) => s !== row.dataset.sym);
@@ -646,7 +634,6 @@ export function initPanels(app) {
     const cur = app.active?.cfg.symbol;
     const by = app.state.watchlistSort || "own";
     const own = by === "own";
-    const flags = app.state.wlFlags || {};
     const listFlags = app.state.wlListColors || {};
     const row = (s, l) => {
       if (isSection(s)) {
@@ -654,15 +641,14 @@ export function initPanels(app) {
       }
       const q = quotes[s] || {};
       const live = app.prices[s] ?? q.price;
-      const fc = flags[s] || "";
-      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><button class="wl-flag ${fc ? "set" : ""}" title="Flag color" style="${fc ? `color:${esc(fc)}` : ""}">⚑</button><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span><button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span><button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
     };
     const lists = app.state.watchlists;
     box.innerHTML = shownLists(lists, app.state.activeWatchlist, showAll())
       .map((l) => {
         const lc = listFlags[l];
         const symCount = lists[l].filter((s) => !isSection(s)).length;
-        const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span class="wl-list-flag" style="background:${esc(lc)};margin-right:5px"></span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
+        const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span style="color:${esc(lc)};margin-right:5px">⚑</span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
         const itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
         const body = sortSymbols(itemsForList, by, { ...quotes, ...Object.fromEntries(itemsForList.filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
         return `<div class="wl-list" data-list="${esc(l)}">${head}${body}</div>`;
