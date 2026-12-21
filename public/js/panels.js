@@ -797,6 +797,11 @@ export function initPanels(app) {
     const own = by === "own";
     const listFlags = app.state.wlListColors || {};
     const collapsed = app.state.wlCollapsed || {};
+    const activeSyms = shownLists(app.state.watchlists, app.state.activeWatchlist, showAll())
+      .flatMap((l) => app.state.watchlists[l] || [])
+      .filter((s) => !isSection(s));
+    const hasPre = activeSyms.some((s) => quotes[s]?.prePrice != null);
+    box.classList.toggle("has-pre", hasPre);
     const row = (s, l) => {
       if (isSection(s)) {
         const isCol = !!collapsed[`${l}:${s}`];
@@ -804,10 +809,16 @@ export function initPanels(app) {
       }
       const q = quotes[s] || {};
       const live = app.prices[s] ?? q.price;
-      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span><button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+      const preCols = hasPre
+        ? `<span class="pre-px">${q.prePrice != null ? fmtPrice(q.prePrice) : ""}</span><span class="pre-chg ${q.preChangePct >= 0 ? "up" : "down"}">${q.preChangePct != null ? fmtPct(q.preChangePct) : ""}</span>`
+        : "";
+      return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span><span class="px">${fmtPrice(live)}</span><span class="chg ${q.changePct >= 0 ? "up" : "down"}">${fmtPct(q.changePct)}</span>${preCols}<button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
     };
+    const hdr = hasPre
+      ? `<div class="wl-cols"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Pre</span><span>Pre%</span><span></span></div>`
+      : "";
     const lists = app.state.watchlists;
-    box.innerHTML = shownLists(lists, app.state.activeWatchlist, showAll())
+    box.innerHTML = hdr + shownLists(lists, app.state.activeWatchlist, showAll())
       .map((l) => {
         const lc = listFlags[l];
         const symCount = lists[l].filter((s) => !isSection(s)).length;
