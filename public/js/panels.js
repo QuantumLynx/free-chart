@@ -636,8 +636,71 @@ export function initPanels(app) {
         app.persist();
         return drawRows();
       }
-      if (isSection(row.dataset.sym)) return;
+      if (isSection(row.dataset.sym)) {
+        const key = `${row.dataset.list}:${row.dataset.sym}`;
+        app.state.wlCollapsed ||= {};
+        app.state.wlCollapsed[key] = !app.state.wlCollapsed[key];
+        app.persist();
+        return drawRows();
+      }
       app.setSymbol(row.dataset.sym);
+    };
+    rows.ondblclick = (e) => {
+      const sec = e.target.closest(".wl-sec");
+      if (!sec) return;
+      const l = sec.dataset.list, oldSym = sec.dataset.sym;
+      const n = prompt("Rename section:", sectionName(oldSym))?.trim();
+      if (!n || `###${n}` === oldSym) return;
+      const arr = app.state.watchlists[l];
+      const idx = arr.indexOf(oldSym);
+      if (idx >= 0) arr[idx] = `###${n}`;
+      app.persist();
+      drawRows();
+    };
+    rows.oncontextmenu = (e) => {
+      const row = e.target.closest(".wl-row");
+      if (!row) return;
+      e.preventDefault();
+      document.querySelector(".chart-ctx")?.remove();
+      const l = row.dataset.list, sym = row.dataset.sym;
+      const menu = document.createElement("div");
+      menu.className = "chart-ctx";
+      menu.style.left = `${Math.min(window.innerWidth - 190, e.clientX)}px`;
+      menu.style.top = `${Math.min(window.innerHeight - 130, e.clientY)}px`;
+      menu.innerHTML = `<button data-ract="addsec">Add section above</button>${isSection(sym) ? '<button data-ract="rensec">Rename section</button>' : ""}<button data-ract="del" style="color:var(--down)">Remove</button>`;
+      document.body.appendChild(menu);
+      const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); window.removeEventListener("keydown", onKey); };
+      const onOut = (ev) => { if (!menu.contains(ev.target)) close(); };
+      const onKey = (ev) => { if (ev.key === "Escape") close(); };
+      window.addEventListener("mousedown", onOut, true);
+      window.addEventListener("keydown", onKey);
+      menu.onclick = (ev) => {
+        const act = ev.target.closest("[data-ract]")?.dataset.ract;
+        if (!act) return;
+        close();
+        if (act === "addsec") {
+          const n = prompt("Section title:")?.trim();
+          if (!n) return;
+          app.state.watchlistSort = "own";
+          const arr = app.state.watchlists[l];
+          const at = arr.indexOf(sym);
+          arr.splice(at < 0 ? 0 : at, 0, `###${n}`);
+          app.persist();
+          renderWatchlist();
+        } else if (act === "rensec") {
+          const n = prompt("Rename section:", sectionName(sym))?.trim();
+          if (!n) return;
+          const arr = app.state.watchlists[l];
+          const at = arr.indexOf(sym);
+          if (at >= 0) arr[at] = `###${n}`;
+          app.persist();
+          drawRows();
+        } else if (act === "del") {
+          app.state.watchlists[l] = app.state.watchlists[l].filter((s) => s !== sym);
+          app.persist();
+          drawRows();
+        }
+      };
     };
     // Drag a row to reorder it, or onto another list (in "All lists") to move it there.
     let dragged = null;
@@ -689,9 +752,11 @@ export function initPanels(app) {
     const by = app.state.watchlistSort || "own";
     const own = by === "own";
     const listFlags = app.state.wlListColors || {};
+    const collapsed = app.state.wlCollapsed || {};
     const row = (s, l) => {
       if (isSection(s)) {
-        return `<div class="wl-row wl-sec" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}"><span>${esc(sectionName(s))}</span><button class="x" title="Remove section">×</button></div>`;
+        const isCol = !!collapsed[`${l}:${s}`];
+        return `<div class="wl-row wl-sec" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="Click to collapse/expand, double-click to rename"><span>${isCol ? "▸" : "▾"} ${esc(sectionName(s))}</span><button class="x" title="Remove section">×</button></div>`;
       }
       const q = quotes[s] || {};
       const live = app.prices[s] ?? q.price;
@@ -703,7 +768,14 @@ export function initPanels(app) {
         const lc = listFlags[l];
         const symCount = lists[l].filter((s) => !isSection(s)).length;
         const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span style="color:${esc(lc)};margin-right:5px">⚑</span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
-        const itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
+        let itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
+        if (own) {
+          let skip = false;
+          itemsForList = itemsForList.filter((s) => {
+            if (isSection(s)) { skip = !!collapsed[`${l}:${s}`]; return true; }
+            return !skip;
+          });
+        }
         const body = sortSymbols(itemsForList, by, { ...quotes, ...Object.fromEntries(itemsForList.filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
         return `<div class="wl-list" data-list="${esc(l)}">${head}${body}</div>`;
       })
