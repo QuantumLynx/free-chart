@@ -126,7 +126,12 @@ export function computePortfolio(pf, quotes = {}) {
     const unrealized = value - invested;
     const unrealizedPct = invested > 0 ? (unrealized / invested) * 100 : 0;
     const chgPct = q.prePrice != null ? (q.preChangePct ?? 0) : (q.changePct ?? 0);
-    const prevPrice = chgPct !== -100 ? lastPrice / (1 + chgPct / 100) : lastPrice;
+    const prevPrice =
+      q.prePrice != null && q.price
+        ? q.price
+        : chgPct !== -100
+          ? lastPrice / (1 + chgPct / 100)
+          : lastPrice;
     const daily = p.qty * (lastPrice - prevPrice);
     const totalGain = unrealized + p.realized + p.dividends - p.commission;
     const totalGainPct = invested > 0 ? (totalGain / invested) * 100 : 0;
