@@ -687,7 +687,10 @@ class App {
         adjPerf: $("#sAdj").value === "1",
       });
       this.closeModal();
-      await this.persist();
+      clearTimeout(this.saveTimer);
+      this.state.panes = this.panes.map((p) => p.cfg);
+      this.state.active = this.panes.indexOf(this.active);
+      await api.put("/api/state", this.state);
       window.location.reload();
     };
   }
