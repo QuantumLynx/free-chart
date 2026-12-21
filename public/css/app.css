@@ -880,6 +880,20 @@ table.t tbody tr:hover {
   text-align: right;
 }
 
+.wl-col-sort {
+  cursor: pointer;
+  user-select: none;
+}
+
+.wl-col-sort:hover {
+  color: var(--text);
+}
+
+.wl-sort-arr {
+  font-size: 8px;
+  color: var(--accent);
+}
+
 .wl-cols-btn {
   border: 0;
   background: transparent;

@@ -659,6 +659,26 @@ export function initPanels(app) {
     const rows = $("#wlRows");
     rows.onclick = (e) => {
       if (e.target.closest("#wlColsBtn")) return openWlColsModal();
+      const sortEl = e.target.closest("[data-wsort]");
+      if (sortEl) {
+        const k = sortEl.dataset.wsort;
+        const cycles = {
+          name: ["az", "za", "own"],
+          price: ["priceDown", "priceUp", "own"],
+          chg: ["chgDown", "chgUp", "own"],
+          pre: ["preDown", "preUp", "own"],
+          vol: ["volDown", "volUp", "own"],
+        };
+        const seq = cycles[k] || ["own"];
+        const cur = app.state.watchlistSort || "own";
+        const idx = seq.indexOf(cur);
+        const next = seq[(idx + 1) % seq.length];
+        app.state.watchlistSort = next;
+        const sel = $("#wlSort");
+        if (sel) sel.value = next;
+        app.persist();
+        return drawRows();
+      }
       const head = e.target.closest(".wl-list-head");
       if (head) {
         app.state.activeWatchlist = head.dataset.list;
@@ -876,14 +896,16 @@ export function initPanels(app) {
       ].join("");
       return `<div class="wl-row ${s === cur ? "current" : ""}" draggable="${own}" data-sym="${esc(s)}" data-list="${esc(l)}" title="${own ? "Drag to reorder" : "Pick My order to drag rows"}"><span class="sym">${esc(ticker(s))} <span class="ex">${esc(exchange(s))}</span></span>${cells}<button class="x" title="Remove"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
     };
+    const arrow = (ascKey, descKey) =>
+      by === ascKey ? ' <span class="wl-sort-arr">▲</span>' : by === descKey ? ' <span class="wl-sort-arr">▼</span>' : "";
     const hdrCells = [
-      cols.price ? "<span>Last</span>" : "",
-      cols.chg ? "<span>Chg%</span>" : "",
-      showPrePx ? "<span>Pre</span>" : "",
-      showPreChg ? "<span>Pre%</span>" : "",
-      cols.vol ? "<span>Vol</span>" : "",
+      cols.price ? `<span class="wl-col-sort" data-wsort="price">Last${arrow("priceUp", "priceDown")}</span>` : "",
+      cols.chg ? `<span class="wl-col-sort" data-wsort="chg">Chg%${arrow("chgUp", "chgDown")}</span>` : "",
+      showPrePx ? `<span class="wl-col-sort" data-wsort="pre">Pre${arrow("preUp", "preDown")}</span>` : "",
+      showPreChg ? `<span class="wl-col-sort" data-wsort="pre">Pre%${arrow("preUp", "preDown")}</span>` : "",
+      cols.vol ? `<span class="wl-col-sort" data-wsort="vol">Vol${arrow("volUp", "volDown")}</span>` : "",
     ].join("");
-    const hdr = `<div class="wl-cols"><span>Symbol</span>${hdrCells}<button class="wl-cols-btn" id="wlColsBtn" title="Show/hide columns">⚙</button></div>`;
+    const hdr = `<div class="wl-cols"><span class="wl-col-sort" data-wsort="name">Symbol${arrow("az", "za")}</span>${hdrCells}<button class="wl-cols-btn" id="wlColsBtn" title="Show/hide columns">⚙</button></div>`;
     const lists = app.state.watchlists;
     box.innerHTML = hdr + shownLists(lists, app.state.activeWatchlist, showAll())
       .map((l) => {
