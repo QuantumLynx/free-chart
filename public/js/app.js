@@ -53,6 +53,7 @@ class App {
           type: "candles",
           indicators: [
             { uid: newUid(), id: "ema", params: { length: 21 } },
+            { uid: newUid(), id: "volume", params: {} },
             { uid: newUid(), id: "rsi", params: {} },
           ],
         },
@@ -67,7 +68,7 @@ class App {
     };
     this.settings = {
       theme: "dark",
-      volume: true,
+      volume: false,
       bars: 3000,
       utc: false,
       stayInDrawMode: false,

@@ -2156,25 +2156,41 @@ export const INDICATORS = [
     overlay: false,
     inputs: [
       {
+        key: "showMA",
+        label: "Show Volume MA",
+        type: "select",
+        options: ["Yes", "No"],
+        default: "Yes",
+      },
+      {
         key: "maLength",
         label: "MA length (0 = off)",
         type: "int",
         default: 20,
         min: 0,
       },
+      {
+        key: "maType",
+        label: "MA type",
+        type: "select",
+        options: ["SMA", "EMA"],
+        default: "SMA",
+      },
     ],
     outputs: [
       hist("value", "Volume", "#26a69a"),
-      line("ma", "Volume MA", "#2962ff", { lineWidth: 1 }),
+      line("ma", "Volume MA", "#f59e0b", { lineWidth: 2 }),
     ],
     calc: (bars, p) => {
       const v = source(bars, "volume");
+      const useMA = p.showMA !== "No" && p.maLength > 0;
+      const maFn = p.maType === "EMA" ? ema : sma;
       return {
         value: v,
         colors: bars.map((b) =>
           b.close >= b.open ? "rgba(38,166,154,0.6)" : "rgba(239,83,80,0.6)",
         ),
-        ma: p.maLength > 0 ? sma(v, p.maLength) : v.map(() => N),
+        ma: useMA ? maFn(v, p.maLength) : v.map(() => N),
       };
     },
   },
