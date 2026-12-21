@@ -663,7 +663,7 @@ class App {
       </div>
       <div class="set-pane hidden" data-spane="data">
         <div class="form-grid">
-          <label class="field">US stock chart feed<select id="sStockFeed"><option value="auto" ${(s.stockFeed || "auto") === "auto" ? "selected" : ""}>Auto (Alpaca / Polygon first)</option><option value="yahoo" ${s.stockFeed === "yahoo" ? "selected" : ""}>Yahoo Finance (consolidated volume)</option></select></label>
+          <label class="field">US stock chart feed<select id="sStockFeed"><option value="yahoo" ${(s.stockFeed || "yahoo") === "yahoo" ? "selected" : ""}>Yahoo Finance (consolidated volume)</option><option value="auto" ${s.stockFeed === "auto" ? "selected" : ""}>Alpaca / Polygon first</option></select></label>
           <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
           <label class="field">Performance<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted (Finviz / Yahoo)</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted (Yahoo)</option></select></label>
         </div>
