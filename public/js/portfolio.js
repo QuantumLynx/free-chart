@@ -182,10 +182,44 @@ export function computePortfolio(pf, quotes = {}) {
 
 export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, fmtPct }) {
   let subTab = "holdings"; // holdings | transactions | analysis
+  let viewMode = "position"; // position | price | performance
   let sortCol = "allocation";
   let sortDir = -1;
   let searchFilter = "";
   let cachedQuotes = {};
+
+  function buildEquitySvg(pf, stats) {
+    const txs = [...(pf.transactions || [])].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    if (!txs.length) return "";
+    // Build cumulative invested/value curve across transaction dates + current totalValue
+    const pts = [];
+    let running = 0;
+    for (const tx of txs) {
+      if (tx.type === "buy") running += (Number(tx.price) || 0) * (Number(tx.qty) || 0);
+      else if (tx.type === "sell") running -= (Number(tx.price) || 0) * (Number(tx.qty) || 0);
+      else if (tx.type === "deposit" || tx.type === "income" || tx.type === "dividend") running += Number(tx.amount) || 0;
+      else if (tx.type === "withdrawal" || tx.type === "tax") running -= Number(tx.amount) || 0;
+      pts.push(Math.max(0, running));
+    }
+    pts.push(Math.max(0, stats.totalValue));
+    if (pts.length < 2) pts.unshift(pts[0]);
+    const w = 800, h = 92;
+    const min = Math.min(...pts), max = Math.max(...pts);
+    const span = max - min || 1;
+    const coords = pts.map((v, i) => [
+      (i / (pts.length - 1)) * w,
+      h - 8 - ((v - min) / span) * (h - 18),
+    ]);
+    const lineD = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${w},${h} L0,${h} Z`;
+    const up = stats.totalGain >= 0;
+    const stroke = up ? "var(--up)" : "var(--down)";
+    return `<div class="pf-chart-wrap"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="pf-chart-svg">
+      <defs><linearGradient id="pfGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${stroke}" stop-opacity="0.22"/><stop offset="100%" stop-color="${stroke}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${areaD}" fill="url(#pfGrad)"/>
+      <path d="${lineD}" fill="none" stroke="${stroke}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg></div>`;
+  }
 
   const fmtMoney = (v, sign = false) => {
     if (v == null || !Number.isFinite(v)) return "—";
@@ -407,35 +441,44 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
             <button class="pf-switcher" id="pfSwitchBtn">${esc(pf.name)} ▾</button>
             <button class="pf-note-btn" id="pfNoteBtn" title="Edit portfolio description">${esc(pf.note || "Add description")} ✎</button>
           </div>
-          <div class="pf-hero">
-            <span class="pf-hero-val">${fmtMoney(stats.totalValue)}</span>
-            <span class="pf-hero-cur">${esc(pf.currency || "USD")}</span>
-            <span class="pf-hero-chg ${upCls(stats.totalGain)}">${fmtMoney(stats.totalGain, true)} (${fmtPct(stats.totalGainPct)})</span>
-          </div>
         </div>
         <div class="pf-top-r">
           <button class="btn primary" id="pfAddBtn">Add ▾</button>
           <input type="file" id="pfCsvIn" accept=".csv,.txt" style="display:none">
         </div>
       </div>
+      <div class="pf-hero">
+        <span class="pf-hero-val">${fmtMoney(stats.totalValue)}</span>
+        <span class="pf-hero-cur">${esc(pf.currency || "USD")}</span>
+        <span class="pf-hero-chg ${upCls(stats.totalGain)}">${fmtMoney(stats.totalGain, true)} (${fmtPct(stats.totalGainPct)})</span>
+      </div>
+      ${buildEquitySvg(pf, stats)}
 
       <div class="pf-cards">
         <div class="pf-card"><div class="pf-card-lbl">Cash</div><div class="pf-card-val">${fmtMoney(stats.cash)} <span class="muted">${esc(pf.currency || "USD")}</span></div></div>
-        <div class="pf-card"><div class="pf-card-lbl">Unrealized gain</div><div class="pf-card-val ${upCls(stats.unrealizedTotal)}">${fmtMoney(stats.unrealizedTotal, true)} <span class="pf-sub">${fmtPct(stats.unrealizedPct)}</span></div><div class="pf-card-sub">Last day <span class="${upCls(stats.dailyGainTotal)}">${fmtMoney(stats.dailyGainTotal, true)} ${fmtPct(stats.dailyPct)}</span></div></div>
-        <div class="pf-card"><div class="pf-card-lbl">Realized gain</div><div class="pf-card-val ${upCls(stats.realizedTotal)}">${fmtMoney(stats.realizedTotal, true)} <span class="muted">${esc(pf.currency || "USD")}</span></div><div class="pf-card-sub">Total dividends ${fmtMoney(stats.divTotal)} ${esc(pf.currency || "USD")}</div></div>
-        <div class="pf-card"><div class="pf-card-lbl">Total gain</div><div class="pf-card-val ${upCls(stats.totalGain)}">${fmtMoney(stats.totalGain, true)} <span class="pf-sub">${fmtPct(stats.totalGainPct)}</span></div><div class="pf-card-sub">Invested ${fmtMoney(stats.totalInvested)} ${esc(pf.currency || "USD")}</div></div>
+        <div class="pf-card"><div class="pf-card-lbl">Unrealized gain</div><div class="pf-card-val ${upCls(stats.unrealizedTotal)}">${fmtMoney(stats.unrealizedTotal, true)} <span class="pf-cur-sm">${esc(pf.currency || "USD")}</span> <span class="pf-sub">${fmtPct(stats.unrealizedPct)}</span></div><div class="pf-card-sub">Last day <span class="${upCls(stats.dailyGainTotal)}">${fmtMoney(stats.dailyGainTotal, true)} ${fmtPct(stats.dailyPct)}</span></div></div>
+        <div class="pf-card"><div class="pf-card-lbl">Realized gain</div><div class="pf-card-val ${upCls(stats.realizedTotal)}">${fmtMoney(stats.realizedTotal, true)} <span class="pf-cur-sm">${esc(pf.currency || "USD")}</span></div><div class="pf-card-sub">Total dividends ${fmtMoney(stats.divTotal)} ${esc(pf.currency || "USD")}</div></div>
+        <div class="pf-card"><div class="pf-card-lbl">Total gain</div><div class="pf-card-val ${upCls(stats.totalGain)}">${fmtMoney(stats.totalGain, true)} <span class="pf-cur-sm">${esc(pf.currency || "USD")}</span> <span class="pf-sub">${fmtPct(stats.totalGainPct)}</span></div><div class="pf-card-sub">Invested ${fmtMoney(stats.totalInvested)} ${esc(pf.currency || "USD")}</div></div>
       </div>
 
       <div class="pf-tabs-row">
         <div class="pf-subtabs">
-          <button class="pf-subtab ${subTab === "holdings" ? "on" : ""}" data-ptab="holdings">Holdings (${stats.holdings.length})</button>
-          <button class="pf-subtab ${subTab === "transactions" ? "on" : ""}" data-ptab="transactions">Transactions (${pf.transactions.length})</button>
+          <button class="pf-subtab ${subTab === "holdings" ? "on" : ""}" data-ptab="holdings">Holdings</button>
+          <button class="pf-subtab ${subTab === "transactions" ? "on" : ""}" data-ptab="transactions">Transactions</button>
           <button class="pf-subtab ${subTab === "analysis" ? "on" : ""}" data-ptab="analysis">Analysis</button>
         </div>
-        <div class="pf-tools">
-          ${subTab === "holdings" ? `<input class="in pf-search" id="pfSearch" placeholder="Filter symbol…" value="${esc(searchFilter)}"><button class="btn small" id="pfColsBtn" title="Customize columns">⫴ Columns</button>` : ""}
-        </div>
       </div>
+      ${subTab === "holdings" ? `<div class="pf-view-row">
+        <div class="pf-view-pills">
+          <button class="pf-vpill ${viewMode === "position" ? "on" : ""}" data-vmode="position">Position</button>
+          <button class="pf-vpill ${viewMode === "price" ? "on" : ""}" data-vmode="price">Price</button>
+          <button class="pf-vpill ${viewMode === "performance" ? "on" : ""}" data-vmode="performance">Performance</button>
+        </div>
+        <div class="pf-tools">
+          <input class="in pf-search" id="pfSearch" placeholder="🔍 Symbol…" value="${esc(searchFilter)}">
+          <button class="pf-col-icon" id="pfColsBtn" title="Customize columns">⫴</button>
+        </div>
+      </div>` : ""}
       <div class="pf-body" id="pfBody"></div>
     </div>`;
 
@@ -598,19 +641,33 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
     container.querySelectorAll("[data-ptab]").forEach((b) => {
       b.onclick = () => { subTab = b.dataset.ptab; rerender(); };
     });
+    container.querySelectorAll("[data-vmode]").forEach((b) => {
+      b.onclick = () => { viewMode = b.dataset.vmode; rerender(); };
+    });
 
     const body = container.querySelector("#pfBody");
 
     if (subTab === "holdings") {
       const sIn = container.querySelector("#pfSearch");
       if (sIn) sIn.oninput = () => { searchFilter = sIn.value; renderHoldings(); };
-      container.querySelector("#pfColsBtn").onclick = () => {
-        const card = app.modal(
-          "Customize columns",
-          `<div class="wl-col-opts">${PF_COL_DEFS.map(([k, lbl]) => `<label class="wl-col-opt"><input type="checkbox" data-pcol="${k}" ${cols[k] ? "checked" : ""}><span>${esc(lbl)}</span></label>`).join("")}</div>`,
-          { foot: '<button class="btn" data-reset>Defaults</button><button class="btn primary" data-ok>Done</button>' },
-        );
-        card.querySelectorAll("[data-pcol]").forEach((cb) => {
+      container.querySelector("#pfColsBtn").onclick = (ev) => {
+        ev.stopPropagation();
+        document.querySelector(".pf-col-pop")?.remove();
+        const r = ev.currentTarget.getBoundingClientRect();
+        const pop = document.createElement("div");
+        pop.className = "pf-col-pop";
+        pop.style.top = `${r.bottom + 6}px`;
+        pop.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+        pop.innerHTML = `<div class="pf-col-pop-h">CUSTOMIZE COLUMNS</div>
+          ${PF_COL_DEFS.map(([k, lbl]) => `<label class="wl-col-opt"><input type="checkbox" data-pcol="${k}" ${cols[k] ? "checked" : ""}><span>${esc(lbl)}</span></label>`).join("")}`;
+        document.body.appendChild(pop);
+        const close = (e2) => {
+          if (e2 && pop.contains(e2.target)) return;
+          pop.remove();
+          window.removeEventListener("mousedown", close, true);
+        };
+        window.addEventListener("mousedown", close, true);
+        pop.querySelectorAll("[data-pcol]").forEach((cb) => {
           cb.onchange = () => {
             app.state.pfCols = { ...defaultPortfolioCols(), ...(app.state.pfCols || {}), [cb.dataset.pcol]: cb.checked };
             cols[cb.dataset.pcol] = cb.checked;
@@ -618,14 +675,13 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
             renderHoldings();
           };
         });
-        card.querySelector("[data-reset]").onclick = () => {
-          delete app.state.pfCols;
-          Object.assign(cols, defaultPortfolioCols());
-          app.persist();
-          app.closeModal();
-          renderHoldings();
-        };
-        card.querySelector("[data-ok]").onclick = () => app.closeModal();
+      };
+
+      const badgeColors = ["#2962ff", "#26a69a", "#ef5350", "#f59e0b", "#ab47bc", "#00bcd4", "#ec4899"];
+      const badgeCol = (s) => {
+        let h = 0;
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+        return badgeColors[Math.abs(h) % badgeColors.length];
       };
 
       const renderHoldings = () => {
@@ -633,13 +689,19 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         let list = stats.holdings.filter((h) => !q || ticker(h.symbol).toLowerCase().includes(q));
         list.sort((a, b) => sortDir * ((a[sortCol] ?? 0) - (b[sortCol] ?? 0)));
         if (!list.length) {
-          body.innerHTML = `<div class="pad hint-text">No holdings yet. Click <b>Add ▾ → Trade</b> to record your first buy or import from Paper Trading.</div>`;
+          body.innerHTML = `<div class="pad hint-text">No holdings yet. Click <b>Add ▾ → Trade</b> or <b>From file (.csv)…</b> to add holdings.</div>`;
           return;
         }
-        const th = (k, lbl) => cols[k] ? `<th class="num" data-psort="${k}">${lbl}${sortCol === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>` : "";
+        const curCode = esc(pf.currency || "USD");
+        const activeCols = viewMode === "price"
+          ? { ...cols, avgPrice: true, lastPrice: true, invested: true, value: true, unrealized: false, daily: false }
+          : viewMode === "performance"
+            ? { ...cols, unrealized: true, unrealizedPct: true, daily: true, dailyPct: true, totalGain: true, totalGainPct: true }
+            : cols;
+        const th = (k, lbl) => activeCols[k] ? `<th class="num" data-psort="${k}">${lbl}${sortCol === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>` : "";
         body.innerHTML = `<table class="tbl pf-tbl"><thead><tr>
-          <th>Symbol (${list.length})</th>
-          ${cols.exchange ? "<th>Exchange</th>" : ""}
+          <th>Symbol <span class="muted" style="font-weight:400">${list.length} holdings</span></th>
+          ${activeCols.exchange ? "<th>Exchange</th>" : ""}
           ${th("allocation", "Allocation")}
           ${th("qty", "Qty")}
           ${th("avgPrice", "Avg price")}
@@ -655,25 +717,28 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
           ${th("totalGain", "Total gain")}
           ${th("totalGainPct", "Total %")}
           <th></th>
-        </tr></thead><tbody>${list.map((h) => `<tr data-sym="${esc(h.symbol)}">
-          <td><b>${esc(ticker(h.symbol))}</b></td>
-          ${cols.exchange ? `<td class="muted">${esc(exchange(h.symbol))}</td>` : ""}
-          ${cols.allocation ? `<td class="num">${h.allocation.toFixed(2)}%</td>` : ""}
-          ${cols.qty ? `<td class="num">${Number(h.qty.toFixed(4))}</td>` : ""}
-          ${cols.avgPrice ? `<td class="num">${fmtPrice(h.avgPrice)}</td>` : ""}
-          ${cols.lastPrice ? `<td class="num">${fmtPrice(h.lastPrice)}</td>` : ""}
-          ${cols.invested ? `<td class="num">${fmtMoney(h.invested)}</td>` : ""}
-          ${cols.value ? `<td class="num">${fmtMoney(h.value)}</td>` : ""}
-          ${cols.unrealized ? `<td class="num ${upCls(h.unrealized)}">${fmtMoney(h.unrealized, true)}</td>` : ""}
-          ${cols.unrealizedPct ? `<td class="num ${upCls(h.unrealizedPct)}">${fmtPct(h.unrealizedPct)}</td>` : ""}
-          ${cols.daily ? `<td class="num ${upCls(h.daily)}">${fmtMoney(h.daily, true)}</td>` : ""}
-          ${cols.dailyPct ? `<td class="num ${upCls(h.dailyPct)}">${fmtPct(h.dailyPct)}</td>` : ""}
-          ${cols.dividend ? `<td class="num">${fmtMoney(h.dividends)}</td>` : ""}
-          ${cols.commission ? `<td class="num">${fmtMoney(h.commission)}</td>` : ""}
-          ${cols.totalGain ? `<td class="num ${upCls(h.totalGain)}">${fmtMoney(h.totalGain, true)}</td>` : ""}
-          ${cols.totalGainPct ? `<td class="num ${upCls(h.totalGainPct)}">${fmtPct(h.totalGainPct)}</td>` : ""}
-          <td class="num"><button class="btn small" data-qadd="${esc(h.symbol)}" title="Add trade for ${esc(ticker(h.symbol))}">+</button></td>
-        </tr>`).join("")}</tbody></table>`;
+        </tr></thead><tbody>${list.map((h) => {
+          const sym = ticker(h.symbol);
+          return `<tr data-sym="${esc(h.symbol)}">
+            <td><span class="pf-sym-cell"><span class="tv-al-badge" style="background:${badgeCol(sym)}">${esc(sym.slice(0, 2))}</span><b>${esc(sym)}</b></span></td>
+            ${activeCols.exchange ? `<td class="muted">${esc(exchange(h.symbol))}</td>` : ""}
+            ${activeCols.allocation ? `<td class="num">${h.allocation.toFixed(2)}%</td>` : ""}
+            ${activeCols.qty ? `<td class="num">${Number(h.qty.toFixed(4))} <span class="pf-edit-ic" data-qadd="${esc(h.symbol)}" title="Add trade">✎</span></td>` : ""}
+            ${activeCols.avgPrice ? `<td class="num">${fmtPrice(h.avgPrice)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.lastPrice ? `<td class="num">${fmtPrice(h.lastPrice)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.invested ? `<td class="num">${fmtMoney(h.invested)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.value ? `<td class="num">${fmtMoney(h.value)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.unrealized ? `<td class="num ${upCls(h.unrealized)}">${fmtMoney(h.unrealized, true)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.unrealizedPct ? `<td class="num ${upCls(h.unrealizedPct)}">${fmtPct(h.unrealizedPct)}</td>` : ""}
+            ${activeCols.daily ? `<td class="num ${upCls(h.daily)}">${fmtMoney(h.daily, true)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.dailyPct ? `<td class="num ${upCls(h.dailyPct)}">${fmtPct(h.dailyPct)}</td>` : ""}
+            ${activeCols.dividend ? `<td class="num">${fmtMoney(h.dividends)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.commission ? `<td class="num">${fmtMoney(h.commission)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.totalGain ? `<td class="num ${upCls(h.totalGain)}">${fmtMoney(h.totalGain, true)} <span class="pf-cur-xs">${curCode}</span></td>` : ""}
+            ${activeCols.totalGainPct ? `<td class="num ${upCls(h.totalGainPct)}">${fmtPct(h.totalGainPct)}</td>` : ""}
+            <td class="num"><button class="pf-row-more" data-qadd="${esc(h.symbol)}" title="Add trade for ${esc(sym)}">•••</button></td>
+          </tr>`;
+        }).join("")}</tbody></table>`;
 
         body.querySelectorAll("[data-psort]").forEach((el) => {
           el.onclick = () => {
