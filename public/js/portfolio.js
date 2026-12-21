@@ -616,7 +616,7 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
       const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       if (!lines.length) return;
       const first = splitCsv(lines[0]);
-      const hasHdr = first.some((c) => /^(ticker|symbol|transaction|side|shares|qty|quantity|cost|avg\.?\s*cost|price)$/i.test(c));
+      const hasHdr = first.some((c) => /^(ticker|symbol|transaction|side|shares|qty|quantity|cost|avg\.?\s*cost|total\s*cost|price)$/i.test(c));
       const hdr = hasHdr ? first.map((c) => c.toLowerCase()) : null;
       const idxOf = (...names) => {
         if (!hdr) return -1;
@@ -648,13 +648,22 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
         }
         const sym = symUpper.includes(":") ? symUpper : `US:${symUpper}`;
         const rawType = hdr ? (parts[idxOf("transaction", "side", "type")] || "buy") : (parts[1] || "buy");
-        const type = rawType.toLowerCase().includes("sell") ? "sell" : "buy";
+        const typeLow = rawType.toLowerCase();
+        const type = typeLow.includes("sell") ? "sell" : typeLow.includes("div") ? "dividend" : typeLow.includes("dep") ? "deposit" : "buy";
         const rawDate = hdr ? parts[idxOf("date")] : parts[2];
         const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString().slice(0, 10) : today;
-        const priceIdx = idxOf("avg. cost", "avg cost", "cost", "avg price", "price");
-        const price = Math.abs(numOf(hdr ? (priceIdx >= 0 ? parts[priceIdx] : 0) : parts[3]));
         const qtyIdx = idxOf("shares", "qty", "quantity");
         const qty = Math.abs(numOf(hdr ? (qtyIdx >= 0 ? parts[qtyIdx] : 0) : parts[4]));
+        const perShareIdx = idxOf("avg. cost", "avg cost", "cost/share", "cost per share", "avg price", "buy price", "cost");
+        const totCostIdx = idxOf("total cost", "cost basis");
+        let price = Math.abs(numOf(hdr ? (perShareIdx >= 0 ? parts[perShareIdx] : 0) : parts[3]));
+        if (!(price > 0) && hdr && totCostIdx >= 0 && qty > 0) {
+          price = Math.abs(numOf(parts[totCostIdx])) / qty;
+        }
+        if (!(price > 0) && hdr) {
+          const pIdx = idxOf("price");
+          if (pIdx >= 0) price = Math.abs(numOf(parts[pIdx]));
+        }
         const commIdx = idxOf("commission", "fee");
         const commission = Math.abs(numOf(hdr ? (commIdx >= 0 ? parts[commIdx] : 0) : parts[5]));
         if (qty > 0 && price > 0) {
