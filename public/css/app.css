@@ -2208,6 +2208,22 @@ body.has-ribbon .main {
 .obj-style-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); font-size: 11px; }
 .obj-style-bar button { padding: 2px 6px; font-size: 11px; border-radius: 4px; border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; }
 .obj-style-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sc-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sc-preset { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text); font-size: 11px; cursor: pointer; }
+.sc-preset:hover { background: var(--hover); }
+.sc-preset.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); font-size: 11px; }
+.sc-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 12px; line-height: 1; }
+.sc-chip button:hover { color: var(--text); }
+.sc-views { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; border-bottom: 1px solid var(--border); }
+.sc-view { padding: 4px 10px; border-radius: 6px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.sc-view:hover { color: var(--text); background: var(--hover); }
+.sc-view.on { color: var(--text); background: rgba(255,255,255,0.1); }
+.sc-rat-sb { color: #10b981; font-weight: 600; }
+.sc-rat-b { color: #26a69a; }
+.sc-rat-n { color: var(--muted); }
+.sc-rat-s { color: var(--down); }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
