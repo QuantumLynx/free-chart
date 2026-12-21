@@ -931,6 +931,11 @@ export class ChartPane {
       const parentPane = src.startsWith("ind:") ? paneOf[src.split(":")[1]] : undefined;
       const pane = parentPane !== undefined ? parentPane : def.overlay ? 0 : ++paneIdx;
       paneOf[ind.uid] = pane;
+      const showPriceLabel =
+        ind.priceLabel !== undefined ? Boolean(ind.priceLabel) : (pane > 0 || ind.id === "sma");
+      const short = /\(([^)]+)\)$/.exec(def.name)?.[1].split(" / ")[0] || def.name;
+      const lenParam = ind.params?.length ?? def.inputs?.find((x) => x.key === "length")?.default;
+      const singleTitle = lenParam != null ? `${short} ${lenParam}` : short;
       const list = [];
       for (const out of outs) {
         const color = ind.colors?.[out.key] || out.color;
@@ -939,9 +944,9 @@ export class ChartPane {
           ...(def.volumeFormat ? { priceFormat: { type: "volume" } } : {}),
           color,
           priceLineVisible: false,
-          lastValueVisible: pane > 0,
+          lastValueVisible: showPriceLabel,
           crosshairMarkerVisible: false,
-          title: "",
+          title: showPriceLabel && pane === 0 ? (outs.length === 1 ? singleTitle : out.label) : "",
         };
         const s = out.kind === "histogram"
           ? this.chart.addSeries(LW.HistogramSeries, opts, pane)

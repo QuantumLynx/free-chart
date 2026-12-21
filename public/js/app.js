@@ -581,9 +581,11 @@ class App {
           `<label class="field">${esc(o.label)}<input data-c="${o.key}" type="color" value="${(ind.colors?.[o.key] || o.color).slice(0, 7)}"></label>`,
       )
       .join("");
+    const defaultPriceLabel = !def.overlay || ind.id === "sma";
+    const showPriceLabel = ind.priceLabel !== undefined ? Boolean(ind.priceLabel) : defaultPriceLabel;
     const card = this.modal(
       def.name,
-      `<div class="form-grid">${fields || '<span class="hint-text">No inputs.</span>'}<label class="field">Timeframe<select data-tf>${["", "5m", "15m", "1h", "4h", "1D", "1W", "1M"].map((t) => `<option value="${t}" ${(ind.tf || "") === t ? "selected" : ""}>${t || `Same as chart (${pane.cfg.tf})`}</option>`).join("")}</select></label></div><p class="hint-text">A higher timeframe shows its value once each of its bars has closed, so history never peeks ahead.</p>${colors ? `<h4>Colours</h4><div class="form-grid">${colors}</div>` : ""}`,
+      `<div class="form-grid">${fields || '<span class="hint-text">No inputs.</span>'}<label class="field">Timeframe<select data-tf>${["", "5m", "15m", "1h", "4h", "1D", "1W", "1M"].map((t) => `<option value="${t}" ${(ind.tf || "") === t ? "selected" : ""}>${t || `Same as chart (${pane.cfg.tf})`}</option>`).join("")}</select></label><label class="field">Price scale label<select data-plabel><option value="1" ${showPriceLabel ? "selected" : ""}>Show</option><option value="0" ${!showPriceLabel ? "selected" : ""}>Hide</option></select></label></div><p class="hint-text">A higher timeframe shows its value once each of its bars has closed, so history never peeks ahead.</p>${colors ? `<h4>Colours</h4><div class="form-grid">${colors}</div>` : ""}`,
       {
         foot: '<button class="btn" data-reset>Defaults</button><button class="btn primary" data-ok>Apply</button>',
       },
@@ -605,6 +607,7 @@ class App {
         ind.colors[el.dataset.c] = el.value;
       });
       ind.tf = card.querySelector("[data-tf]").value || undefined;
+      ind.priceLabel = card.querySelector("[data-plabel]").value === "1";
       this.closeModal();
       pane.render(false);
       this.persist();
@@ -618,6 +621,7 @@ class App {
     card.querySelector("[data-reset]").onclick = () => {
       ind.params = {};
       ind.colors = {};
+      delete ind.priceLabel;
       this.closeModal();
       pane.render(false);
       this.persist();
