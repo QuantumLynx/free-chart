@@ -136,11 +136,17 @@ svg {
   padding: 0 8px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
+}
+.topbar-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   overflow-x: auto;
   overflow-y: hidden;
 }
-
-.topbar::-webkit-scrollbar {
+.topbar-mid::-webkit-scrollbar {
   height: 0;
 }
 
