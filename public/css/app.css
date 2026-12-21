@@ -1196,6 +1196,19 @@ table.t tbody tr:hover {
   font-size: 12px;
   padding: 4px 8px;
 }
+.pf-body {
+  width: 100%;
+  overflow-x: auto;
+}
+.pf-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pf-tbl th,
+.pf-tbl td {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
 .pf-tbl th[data-psort] {
   cursor: pointer;
 }
