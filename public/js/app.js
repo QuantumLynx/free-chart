@@ -612,28 +612,51 @@ class App {
     const look = { ...LOOK_DEFAULTS, ...s.look };
     const card = this.modal(
       "Settings",
-      `<div class="form-grid">
-      <label class="field">Bars to load per chart<input id="sBars" type="number" min="200" max="${MAX_BARS}" step="100" value="${s.bars}"></label>
-      <label class="field">Time axis<select id="sUtc"><option value="0" ${!s.utc ? "selected" : ""}>My local time</option><option value="1" ${s.utc ? "selected" : ""}>UTC</option></select></label>
-      <label class="field">Volume on the price chart<select id="sVol"><option value="1" ${s.volume ? "selected" : ""}>Show</option><option value="0" ${!s.volume ? "selected" : ""}>Hide</option></select></label>
-      <label class="field">After placing a drawing<select id="sStay"><option value="0" ${!s.stayInDrawMode ? "selected" : ""}>Back to cursor</option><option value="1" ${s.stayInDrawMode ? "selected" : ""}>Keep the tool</option></select></label>
-      <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
-      <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
-      <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
-      <label class="field">Performance (Yahoo)<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted close</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted</option></select></label>
-    </div><h4>Chart look</h4><div class="form-grid">
-      <label class="field">Up candles<input id="lUp" type="color" value="${look.up || "#089981"}"></label>
-      <label class="field">Down candles<input id="lDown" type="color" value="${look.down || "#f23645"}"></label>
-      <label class="field">Background<select id="lBgOn"><option value="0" ${!look.bg ? "selected" : ""}>Follow the theme</option><option value="1" ${look.bg ? "selected" : ""}>My colour</option></select></label>
-      <label class="field">Background colour<input id="lBg" type="color" value="${look.bg || "#131722"}"></label>
-      <label class="field">Grid lines<select id="lGrid">${[["both", "Both"], ["vert", "Vertical only"], ["horz", "Horizontal only"], ["none", "None"]].map(([v, t]) => `<option value="${v}" ${look.grid === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label class="field">Candle borders<select id="lBorders"><option value="0" ${!look.borders ? "selected" : ""}>Hide</option><option value="1" ${look.borders ? "selected" : ""}>Show</option></select></label>
-      <label class="field">Wicks<select id="lWicks"><option value="1" ${look.wicks ? "selected" : ""}>Show</option><option value="0" ${!look.wicks ? "selected" : ""}>Hide</option></select></label>
-      <label class="field">Last price line<select id="lLine"><option value="1" ${look.priceLine ? "selected" : ""}>Show</option><option value="0" ${!look.priceLine ? "selected" : ""}>Hide</option></select></label>
-      <label class="field">Countdown to bar close<select id="lCount"><option value="1" ${look.countdown ? "selected" : ""}>Show</option><option value="0" ${!look.countdown ? "selected" : ""}>Hide</option></select></label>
-    </div><p class="hint-text">Everything you save lives in the <code>data</code> folder next to the app, on your machine.</p>`,
+      `<div class="set-tabs">
+        <button class="set-tab on" data-stab="gen">General</button>
+        <button class="set-tab" data-stab="look">Chart look</button>
+        <button class="set-tab" data-stab="data">Data sources</button>
+      </div>
+      <div class="set-pane" data-spane="gen">
+        <div class="form-grid">
+          <label class="field">Bars to load per chart<input id="sBars" type="number" min="200" max="${MAX_BARS}" step="100" value="${s.bars}"></label>
+          <label class="field">Time axis<select id="sUtc"><option value="0" ${!s.utc ? "selected" : ""}>My local time</option><option value="1" ${s.utc ? "selected" : ""}>UTC</option></select></label>
+          <label class="field">After placing a drawing<select id="sStay"><option value="0" ${!s.stayInDrawMode ? "selected" : ""}>Back to cursor</option><option value="1" ${s.stayInDrawMode ? "selected" : ""}>Keep the tool</option></select></label>
+          <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
+          <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
+        </div>
+      </div>
+      <div class="set-pane hidden" data-spane="look">
+        <div class="form-grid">
+          <label class="field">Volume on the price chart<select id="sVol"><option value="1" ${s.volume ? "selected" : ""}>Show</option><option value="0" ${!s.volume ? "selected" : ""}>Hide</option></select></label>
+          <label class="field">Grid lines<select id="lGrid">${[["both", "Both"], ["vert", "Vertical only"], ["horz", "Horizontal only"], ["none", "None"]].map(([v, t]) => `<option value="${v}" ${look.grid === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label class="field">Up candles<input id="lUp" type="color" value="${look.up || "#089981"}"></label>
+          <label class="field">Down candles<input id="lDown" type="color" value="${look.down || "#f23645"}"></label>
+          <label class="field">Background<select id="lBgOn"><option value="0" ${!look.bg ? "selected" : ""}>Follow the theme</option><option value="1" ${look.bg ? "selected" : ""}>My colour</option></select></label>
+          <label class="field">Background colour<input id="lBg" type="color" value="${look.bg || "#131722"}"></label>
+          <label class="field">Candle borders<select id="lBorders"><option value="0" ${!look.borders ? "selected" : ""}>Hide</option><option value="1" ${look.borders ? "selected" : ""}>Show</option></select></label>
+          <label class="field">Wicks<select id="lWicks"><option value="1" ${look.wicks ? "selected" : ""}>Show</option><option value="0" ${!look.wicks ? "selected" : ""}>Hide</option></select></label>
+          <label class="field">Last price line<select id="lLine"><option value="1" ${look.priceLine ? "selected" : ""}>Show</option><option value="0" ${!look.priceLine ? "selected" : ""}>Hide</option></select></label>
+          <label class="field">Countdown to bar close<select id="lCount"><option value="1" ${look.countdown ? "selected" : ""}>Show</option><option value="0" ${!look.countdown ? "selected" : ""}>Hide</option></select></label>
+        </div>
+      </div>
+      <div class="set-pane hidden" data-spane="data">
+        <div class="form-grid">
+          <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
+          <label class="field">Performance (Yahoo)<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted close</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted</option></select></label>
+        </div>
+        <p class="hint-text" style="margin-top:10px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
+      </div>
+      <p class="hint-text" style="margin-top:10px">Everything you save lives in the <code>data</code> folder next to the app, on your machine.</p>`,
       { foot: '<button class="btn" data-reset>Default look</button><button class="btn primary" data-ok>Save</button>' },
     );
+    card.querySelectorAll("[data-stab]").forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.stab;
+        card.querySelectorAll("[data-stab]").forEach((x) => x.classList.toggle("on", x.dataset.stab === t));
+        card.querySelectorAll("[data-spane]").forEach((x) => x.classList.toggle("hidden", x.dataset.spane !== t));
+      };
+    });
     card.querySelector("[data-reset]").onclick = () => {
       delete s.look;
       this.closeModal();

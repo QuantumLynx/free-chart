@@ -2241,6 +2241,10 @@ body.has-ribbon .main {
 .wl-menu-item { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; }
 .wl-menu-item.active { background: rgba(255,255,255,0.12); font-weight: 600; }
 .wl-menu-sec { padding: 5px 10px 2px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.set-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 12px; padding-bottom: 6px; }
+.set-tab { background: none; border: 0; color: var(--muted); padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.set-tab:hover { color: var(--text); background: var(--hover); }
+.set-tab.on { color: var(--text); background: rgba(255,255,255,0.1); }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }
