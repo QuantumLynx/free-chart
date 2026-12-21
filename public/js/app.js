@@ -77,11 +77,27 @@ class App {
       ...this.state.settings,
     };
     this.state.settings = this.settings;
+    let migratedVol = false;
+    if (!this.settings.volAsIndicatorMigrated) {
+      const hadOverlayVol = this.settings.volume !== false;
+      this.settings.volume = false;
+      this.settings.volAsIndicatorMigrated = true;
+      if (hadOverlayVol && Array.isArray(this.state.panes)) {
+        for (const p of this.state.panes) {
+          p.indicators = p.indicators || [];
+          if (!p.indicators.some((x) => x.id === "volume")) {
+            p.indicators.push({ uid: newUid(), id: "volume", params: {} });
+          }
+        }
+      }
+      migratedVol = true;
+    }
     document.documentElement.dataset.theme = this.settings.theme;
     await this.loadCustomIndicators();
     this.buildToolbar();
     this.buildDrawbar();
     this.setLayout(this.state.layout, false);
+    if (migratedVol) this.persist();
     this.panels = initPanels(this);
     this.bindKeys();
     this.showRibbon();
