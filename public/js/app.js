@@ -620,6 +620,7 @@ class App {
       <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
       <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
       <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
+      <label class="field">Performance (Yahoo)<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted close</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted</option></select></label>
     </div><h4>Chart look</h4><div class="form-grid">
       <label class="field">Up candles<input id="lUp" type="color" value="${look.up || "#089981"}"></label>
       <label class="field">Down candles<input id="lDown" type="color" value="${look.down || "#f23645"}"></label>
@@ -660,6 +661,7 @@ class App {
         syncCrosshair: $("#sSync").value === "1",
         centreLast: Number($("#sCentre").value) || 0,
         useFinviz: $("#sFinviz").value === "1",
+        adjPerf: $("#sAdj").value === "1",
       });
       this.closeModal();
       await this.persist();
