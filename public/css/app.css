@@ -2236,6 +2236,11 @@ body.has-ribbon .main {
 .wl-sec .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1; }
 .wl-sec .x:hover { color: var(--text); }
 .wl-list-flag { display: inline-block; width: 8px; height: 10px; border-radius: 1px; flex: none; }
+.wl-drop-btn { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; justify-content: space-between; text-align: left; padding: 4px 8px; font-weight: 600; }
+.wl-drop-btn .wl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-menu-item { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; }
+.wl-menu-item.active { background: rgba(255,255,255,0.12); font-weight: 600; }
+.wl-menu-sec { padding: 5px 10px 2px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .fin-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fin-chart-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .fin-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 12px; }

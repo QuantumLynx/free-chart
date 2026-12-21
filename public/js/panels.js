@@ -348,29 +348,15 @@ export function initPanels(app) {
   }
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
-    const listCol = (app.state.wlListColors ||= {})[app.state.activeWatchlist] || "";
-    side.innerHTML = `<div class="wl-head"><button class="btn small" id="wlListColBtn" title="List flag color" style="padding:3px 7px;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</button><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlMenuBtn" title="Watchlist actions">⋯</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
+    const listFlags = app.state.wlListColors || {};
+    const listCol = listFlags[app.state.activeWatchlist] || "";
+    const activeLabel = showAll() ? "All lists" : app.state.activeWatchlist;
+    side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
-    $("#wlSel").onchange = (e) => {
-      app.state.watchlistShowAll = !e.target.value;
-      if (e.target.value) app.state.activeWatchlist = e.target.value;
-      app.persist();
-      renderWatchlist();
-      refreshQuotes();
-    };
     $("#wlSort").onchange = (e) => {
       app.state.watchlistSort = e.target.value;
       app.persist();
       drawRows();
-    };
-    $("#wlListColBtn").onclick = (e) => {
-      openColorPopover(e.currentTarget, listCol, (c) => {
-        app.state.wlListColors ||= {};
-        if (c) app.state.wlListColors[app.state.activeWatchlist] = c;
-        else delete app.state.wlListColors[app.state.activeWatchlist];
-        app.persist();
-        renderWatchlist();
-      });
     };
     const createList = () => {
       const n = prompt("Name for the new list:");
@@ -454,20 +440,63 @@ export function initPanels(app) {
       app.toast(`Imported ${added} item${added === 1 ? "" : "s"} into ${app.state.activeWatchlist}.`);
     };
     $("#wlNew").onclick = createList;
-    $("#wlMenuBtn").onclick = (e) => {
+    $("#wlDropBtn").onclick = (e) => {
       document.querySelector(".chart-ctx")?.remove();
       const r = e.currentTarget.getBoundingClientRect();
       const menu = document.createElement("div");
       menu.className = "chart-ctx";
-      menu.style.minWidth = "190px";
-      menu.style.left = `${Math.max(8, r.right - 190)}px`;
+      menu.style.minWidth = "220px";
+      menu.style.maxHeight = "75vh";
+      menu.style.overflowY = "auto";
+      menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 230, r.left))}px`;
       menu.style.top = `${r.bottom + 4}px`;
-      menu.innerHTML = `<button data-wact="alert">Add alert on the list…</button><button data-wact="copy">Make a copy…</button><button data-wact="rename">Rename</button><button data-wact="section">Add section</button><button data-wact="clear">Clear list</button><div class="ctx-sep"></div><button data-wact="new">Create new list…</button><button data-wact="upload">Upload list (.txt / .csv)…</button><button data-wact="export">Download list</button><div class="ctx-sep"></div><button data-wact="del" style="color:var(--down)">Delete list</button>`;
+      const swatches = WL_COLORS.filter(([c]) => c).map(([c, l]) => `<button class="ctx-swatch" data-lc="${c}" style="background:${c};${listCol === c ? "outline:2px solid #fff;" : ""}" title="Flag ${l}"></button>`).join("");
+      const listItems = names.map((n) => {
+        const c = listFlags[n] || "";
+        const isAct = !showAll() && n === app.state.activeWatchlist;
+        return `<button class="wl-menu-item ${isAct ? "active" : ""}" data-pick="${esc(n)}"><span>${esc(n)}</span><span style="color:${c || "var(--muted)"};opacity:${c ? 1 : 0.35}">⚑</span></button>`;
+      }).join("");
+      menu.innerHTML = `<div class="ctx-colors"><span class="muted" style="font-size:11px;margin-right:2px">Flag</span>${swatches}<button data-lc="" style="padding:2px 6px;font-size:11px;margin-left:2px" title="Clear flag">✕</button></div>
+        <button data-wact="alert">Add alert on the list…</button>
+        <button data-wact="copy">Make a copy…</button>
+        <button data-wact="rename">Rename</button>
+        <button data-wact="section">Add section</button>
+        <button data-wact="clear">Clear list</button>
+        <div class="ctx-sep"></div>
+        <button data-wact="new">Create new list…</button>
+        <button data-wact="upload">Upload list (.txt / .csv)…</button>
+        <button data-wact="export">Download list</button>
+        <button data-wact="del" style="color:var(--down)">Delete list</button>
+        <div class="ctx-sep"></div>
+        <div class="wl-menu-sec">Watchlists</div>
+        <button class="wl-menu-item ${showAll() ? "active" : ""}" data-pick=""><span>All lists</span></button>
+        ${listItems}`;
       document.body.appendChild(menu);
-      const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); };
+      const close = () => { menu.remove(); window.removeEventListener("mousedown", onOut, true); window.removeEventListener("keydown", onKey); };
       const onOut = (ev) => { if (!menu.contains(ev.target)) close(); };
+      const onKey = (ev) => { if (ev.key === "Escape") close(); };
       window.addEventListener("mousedown", onOut, true);
+      window.addEventListener("keydown", onKey);
       menu.onclick = (ev) => {
+        const lcBtn = ev.target.closest("[data-lc]");
+        if (lcBtn) {
+          app.state.wlListColors ||= {};
+          if (lcBtn.dataset.lc) app.state.wlListColors[app.state.activeWatchlist] = lcBtn.dataset.lc;
+          else delete app.state.wlListColors[app.state.activeWatchlist];
+          app.persist();
+          close();
+          return renderWatchlist();
+        }
+        const pickBtn = ev.target.closest("[data-pick]");
+        if (pickBtn) {
+          const val = pickBtn.dataset.pick;
+          app.state.watchlistShowAll = !val;
+          if (val) app.state.activeWatchlist = val;
+          app.persist();
+          close();
+          renderWatchlist();
+          return refreshQuotes();
+        }
         const act = ev.target.closest("[data-wact]")?.dataset.wact;
         if (!act) return;
         close();
