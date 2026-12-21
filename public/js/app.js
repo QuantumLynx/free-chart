@@ -663,10 +663,12 @@ class App {
       </div>
       <div class="set-pane hidden" data-spane="data">
         <div class="form-grid">
+          <label class="field">US stock chart feed<select id="sStockFeed"><option value="auto" ${(s.stockFeed || "auto") === "auto" ? "selected" : ""}>Auto (Alpaca / Polygon first)</option><option value="yahoo" ${s.stockFeed === "yahoo" ? "selected" : ""}>Yahoo Finance (consolidated volume)</option></select></label>
           <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
           <label class="field">Performance<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted (Finviz / Yahoo)</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted (Yahoo)</option></select></label>
         </div>
-        <p class="hint-text" style="margin-top:10px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
+        <p class="hint-text" style="margin-top:10px">Alpaca's free IEX feed only counts IEX volume (~2% of market). Switch US stock chart feed to <b>Yahoo Finance</b> for full consolidated volume.</p>
+        <p class="hint-text" style="margin-top:6px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
       </div>
       <p class="hint-text" style="margin-top:10px">Everything you save lives in the <code>data</code> folder next to the app, on your machine.</p>`,
       { foot: '<button class="btn" data-reset>Default look</button><button class="btn primary" data-ok>Save</button>' },
@@ -704,6 +706,7 @@ class App {
         stayInDrawMode: $("#sStay").value === "1",
         syncCrosshair: $("#sSync").value === "1",
         centreLast: Number($("#sCentre").value) || 0,
+        stockFeed: $("#sStockFeed").value,
         useFinviz: $("#sFinviz").value === "1",
         adjPerf: $("#sAdj").value === "1",
       });
