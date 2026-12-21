@@ -2582,6 +2582,10 @@ export function initPanels(app) {
     if (bottomTab === "paper" && !bottomEl.classList.contains("collapsed"))
       renderPaper();
   };
+  P.refreshLower = () => {
+    lastSymbol = null;
+    P.onActiveChange();
+  };
   P.onAlertFired = () => {
     if (sideTab === "alerts") renderAlerts();
   };

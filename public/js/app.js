@@ -666,7 +666,7 @@ class App {
       this.closeModal();
       await this.persist();
       this.panes.forEach((p) => { p.applyTheme(); p.load({ keepView: !centreChanged }); });
-      this.panels?.onActiveChange?.();
+      this.panels?.refreshLower?.();
     };
   }
 
