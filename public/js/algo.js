@@ -42,8 +42,10 @@ export function initAlgoUI({ app, api }) {
           ${st.pausedReason ? `<span class="algo-warn">${esc(st.pausedReason)}</span>` : ""}
         </div>
         <div class="algo-actions">
+          <button class="btn" id="alBotBt" title="Backtest strategy on historical bars">Backtest</button>
           <button class="btn ${st.running ? "" : "primary"}" id="alBotToggle">${st.running ? "Stop Bot" : "Start Bot"}</button>
-          <button class="btn danger" id="alBotKill" title="Stop bot and close all open paper positions">Kill Switch</button>
+          <button class="btn" id="alBotAdd" title="Add/Start as concurrent multi-bot instance">+ Add Bot</button>
+          <button class="btn danger" id="alBotKill" title="Stop all bots and close all open positions">Kill Switch</button>
         </div>
       </div>
 
@@ -72,7 +74,20 @@ export function initAlgoUI({ app, api }) {
         <label class="field">Max Notional ($)<input id="alBotMaxNot" type="number" min="1" value="${lim.maxPositionNotional}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Max Positions<input id="alBotMaxPos" type="number" min="1" value="${lim.maxOpenPositions}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Daily Loss Limit ($)<input id="alBotDailyLoss" type="number" min="1" value="${lim.dailyLossLimit}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Max Total Exposure ($)<input id="alBotMaxExp" type="number" min="1" value="${st.maxTotalExposure || 50000}"></label>
       </div>
+      <div id="alBotBtRes"></div>
+      ${(st.bots || []).length ? `<div class="algo-bots">
+        <div class="algo-log-head"><span>Concurrent Bots (${st.bots.length})</span><span class="muted">Priority WS slots 1–80</span></div>
+        ${st.bots.map((b) => `<div class="algo-bot-row">
+          <span><b>${esc(b.symbol)}</b> <span class="muted">${esc(b.strategyId)} · ${esc(b.timeframe)} · ${esc(b.mode)}</span></span>
+          <span class="algo-status-pill ${b.running ? "on" : "off"}">${b.running ? "Running" : "Stopped"}</span>
+          <span class="row-flex" style="gap:4px">
+            <button class="btn small" data-btog="${esc(b.id)}" data-brun="${b.running ? "1" : "0"}">${b.running ? "Stop" : "Start"}</button>
+            <button class="btn small danger" data-bdel="${esc(b.id)}">×</button>
+          </span>
+        </div>`).join("")}
+      </div>` : ""}
 
       <div class="algo-log-head">
         <span>Execution Log (<code>data/algo-log.jsonl</code>)</span>
@@ -90,31 +105,81 @@ export function initAlgoUI({ app, api }) {
       </div>
     </div>`;
 
+    const readFormCfg = () => ({
+      mode: container.querySelector("#alBotMode").value,
+      strategyId: container.querySelector("#alBotStrat").value,
+      symbol: container.querySelector("#alBotSym").value.trim(),
+      timeframe: container.querySelector("#alBotTf").value,
+      maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
+      params: {
+        fast: Number(container.querySelector("#alBotFast").value) || 9,
+        slow: Number(container.querySelector("#alBotSlow").value) || 21,
+        qty: Number(container.querySelector("#alBotQty").value) || 1,
+      },
+      limits: {
+        maxPositionNotional: Number(container.querySelector("#alBotMaxNot").value) || 25000,
+        maxOpenPositions: Number(container.querySelector("#alBotMaxPos").value) || 5,
+        dailyLossLimit: Number(container.querySelector("#alBotDailyLoss").value) || 1000,
+        maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
+      },
+    });
+
+    container.querySelector("#alBotBt").onclick = async () => {
+      const cfg = readFormCfg();
+      const box = container.querySelector("#alBotBtRes");
+      box.innerHTML = `<div class="muted" style="font-size:11px">Running backtest…</div>`;
+      try {
+        const res = await api.post("/api/algo/backtest", cfg);
+        const s = res.stats;
+        box.innerHTML = `<div class="algo-bt-bar">
+          <span><b>Backtest (${esc(res.strategyId)} · ${esc(res.symbol)} ${esc(res.timeframe)})</b></span>
+          <span>Trades: <b>${s.trades}</b></span>
+          <span>Win Rate: <b>${s.winRate.toFixed(1)}%</b></span>
+          <span class="${s.netPnl >= 0 ? "up" : "down"}">Net PnL: <b>${s.netPnl >= 0 ? "+" : ""}$${s.netPnl.toFixed(2)} (${s.returnPct.toFixed(2)}%)</b></span>
+          <span>Max DD: <b>${s.maxDrawdownPct.toFixed(2)}%</b></span>
+        </div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="down" style="font-size:11px">${esc(e.message)}</div>`;
+      }
+    };
+
+    container.querySelector("#alBotAdd").onclick = async () => {
+      const cfg = readFormCfg();
+      if (cfg.mode === "ALPACA_LIVE" && !confirm("Start concurrent bot in ALPACA_LIVE (REAL MONEY)?")) return;
+      try {
+        await api.post("/api/algo/bots/start", cfg);
+        app.toast(`Started bot for ${cfg.symbol} (${cfg.timeframe}).`);
+        render(container);
+      } catch (e) {
+        app.toast(e.message, "err");
+      }
+    };
+
+    container.querySelectorAll("[data-btog]").forEach((b) => {
+      b.onclick = async () => {
+        const id = b.dataset.btog;
+        if (b.dataset.brun === "1") await api.post("/api/algo/bots/stop", { id });
+        else await api.post("/api/algo/bots/start", { id });
+        render(container);
+      };
+    });
+    container.querySelectorAll("[data-bdel]").forEach((b) => {
+      b.onclick = async () => {
+        await api.del(`/api/algo/bots/${encodeURIComponent(b.dataset.bdel)}`);
+        render(container);
+      };
+    });
+
     container.querySelector("#alBotToggle").onclick = async () => {
       try {
         if (st.running) {
           await api.post("/api/algo/stop", {});
           app.toast("Algo Bot stopped.");
         } else {
-          const mode = container.querySelector("#alBotMode").value;
-          if (mode === "ALPACA_LIVE" && !confirm("Switch to ALPACA_LIVE? This submits REAL MONEY orders to Alpaca.")) return;
-          await api.post("/api/algo/start", {
-            mode,
-            strategyId: container.querySelector("#alBotStrat").value,
-            symbol: container.querySelector("#alBotSym").value.trim(),
-            timeframe: container.querySelector("#alBotTf").value,
-            params: {
-              fast: Number(container.querySelector("#alBotFast").value) || 9,
-              slow: Number(container.querySelector("#alBotSlow").value) || 21,
-              qty: Number(container.querySelector("#alBotQty").value) || 1,
-            },
-            limits: {
-              maxPositionNotional: Number(container.querySelector("#alBotMaxNot").value) || 25000,
-              maxOpenPositions: Number(container.querySelector("#alBotMaxPos").value) || 5,
-              dailyLossLimit: Number(container.querySelector("#alBotDailyLoss").value) || 1000,
-            },
-          });
-          app.toast("Algo Bot started (INTERNAL_PAPER).");
+          const cfg = readFormCfg();
+          if (cfg.mode === "ALPACA_LIVE" && !confirm("Switch to ALPACA_LIVE? This submits REAL MONEY orders to Alpaca.")) return;
+          await api.post("/api/algo/start", cfg);
+          app.toast(`Algo Bot started (${cfg.mode}).`);
         }
         render(container);
       } catch (e) {

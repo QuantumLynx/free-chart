@@ -13,7 +13,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as data from "./lib/providers.js";
 import * as feeds from "./lib/feeds.js";
 import { feedRouter } from "./lib/feeds/router.js";
-import { AlgoRunner } from "./lib/algo/runner.js";
+import { AlgoRunner, loadStrategies } from "./lib/algo/runner.js";
+import { AlgoScheduler } from "./lib/algo/scheduler.js";
+import { backtestStrategy } from "./lib/algo/parity.js";
 import {
   appendAlgoLog,
   closeAllPaperPositions,
@@ -198,6 +200,14 @@ const algoRunner = new AlgoRunner({
   getAccount: () => ensurePaperAccount(store.read("state", {})),
   onSignal: (args) => routeOrder(args),
   onLog: (entry) => appendAlgoLog(entry),
+});
+const algoScheduler = new AlgoScheduler({
+  fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
+  getRoute: (s) => feedRouter.getRoute(s),
+  getAccount: () => ensurePaperAccount(store.read("state", {})),
+  onSignal: (args) => routeOrder(args),
+  onLog: (entry) => appendAlgoLog(entry),
+  onPriorityChange: (syms) => feedRouter.setPrioritySymbols(syms),
 });
 function broadcast(type, payload) {
   const msg = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
@@ -414,8 +424,49 @@ async function handle(req, res) {
       await algoRunner.ensureStrategies();
       return send(res, 200, {
         ...algoRunner.status(),
+        maxTotalExposure: algoScheduler.maxTotalExposure,
+        bots: algoScheduler.list(),
         paper: { cash: paper.cash, positions: paper.positions },
       });
+    }
+    if (p === "/api/algo/backtest" && req.method === "POST") {
+      const body = await readBody(req);
+      const strats = await loadStrategies();
+      const strat = strats.get(body?.strategyId || "ema-cross");
+      if (!strat) return send(res, 404, { error: "Unknown strategy" });
+      const sym = body?.symbol || "US:AMZN";
+      const tf = body?.timeframe || strat.timeframe || "15m";
+      const { candles } = await data.getCandles(sym, tf, 500);
+      return send(
+        res,
+        200,
+        backtestStrategy(candles, strat, {
+          symbol: sym,
+          timeframe: tf,
+          params: body?.params || {},
+          feePct: body?.feePct ?? 0.05,
+          slippagePct: body?.slippagePct ?? 0.02,
+        }),
+      );
+    }
+    if (p === "/api/algo/bots") {
+      return send(res, 200, {
+        maxTotalExposure: algoScheduler.maxTotalExposure,
+        bots: algoScheduler.list(),
+      });
+    }
+    if (p === "/api/algo/bots/start" && req.method === "POST") {
+      const body = await readBody(req);
+      return send(res, 200, await algoScheduler.startBot(body || {}));
+    }
+    if (p === "/api/algo/bots/stop" && req.method === "POST") {
+      const body = await readBody(req);
+      return send(res, 200, algoScheduler.stopBot(body?.id) || { ok: false });
+    }
+    if (p.startsWith("/api/algo/bots/") && req.method === "DELETE") {
+      const id = decodeURIComponent(p.slice("/api/algo/bots/".length));
+      algoScheduler.removeBot(id);
+      return send(res, 200, { ok: true });
     }
     if (p === "/api/algo/start" && req.method === "POST") {
       const body = await readBody(req);

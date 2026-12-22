@@ -1063,6 +1063,33 @@ table.t tbody tr:hover {
 .algo-log-msg {
   flex: 1;
 }
+.algo-bt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12px;
+}
+.algo-bt-bar .up { color: var(--up); }
+.algo-bt-bar .down { color: var(--down); }
+.algo-bots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.algo-bot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 12px;
+}
 
 /* TradingView-style Portfolio Manager */
 .pf-wrap {
