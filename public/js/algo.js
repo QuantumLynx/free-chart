@@ -1,0 +1,138 @@
+// Algo Bot UI tab (Phase 1 MVP: Strategy selector, Feed & Mode badges, Start/Stop, Kill-Switch, live log tail).
+
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+
+export function initAlgoUI({ app, api }) {
+  let pollTimer = null;
+
+  async function render(container) {
+    clearInterval(pollTimer);
+    let st, logs;
+    try {
+      [st, logs] = await Promise.all([
+        api.get("/api/algo/status"),
+        api.get("/api/algo/logs?limit=80"),
+      ]);
+    } catch (e) {
+      container.innerHTML = `<div class="pad down">Failed to load Algo Bot: ${esc(e.message)}</div>`;
+      return;
+    }
+
+    const activeSym = app.active?.cfg.symbol || st.symbol || "US:AMZN";
+    const curSym = st.running ? st.symbol : (st.symbol || activeSym);
+    const curTf = st.timeframe || app.active?.cfg.tf || "15m";
+    const strats = st.strategies?.length ? st.strategies : [{ id: "ema-cross", name: "EMA Crossover", params: { fast: 9, slow: 21, qty: 1 } }];
+    const selStrat = strats.find((s) => s.id === st.strategyId) || strats[0];
+    const p = { ...(selStrat.params || {}), ...(st.params || {}) };
+    const lim = st.limits || { maxPositionNotional: 25000, maxOpenPositions: 5, dailyLossLimit: 1000 };
+    const feedSrc = app.feedMeta?.[curSym]?.source || st.feedSource || "Yahoo";
+    const feedMode = app.feedMeta?.[curSym]?.mode || "REST";
+
+    container.innerHTML = `<div class="algo-wrap">
+      <div class="algo-head">
+        <div class="algo-badges">
+          <span class="algo-title">Algo Bot</span>
+          <span class="algo-status-pill ${st.running ? "on" : "off"}">${st.running ? "● Running" : "○ Stopped"}</span>
+          <span class="feed-badge ${feedMode === "WS" ? "ws" : "rest"}"><span class="feed-dot"></span>${esc(feedSrc)} · ${esc(feedMode)}</span>
+          <span class="algo-mode-badge">${esc(st.mode || "INTERNAL_PAPER")}</span>
+          ${st.pausedReason ? `<span class="algo-warn">${esc(st.pausedReason)}</span>` : ""}
+        </div>
+        <div class="algo-actions">
+          <button class="btn ${st.running ? "" : "primary"}" id="alBotToggle">${st.running ? "Stop Bot" : "Start Bot"}</button>
+          <button class="btn danger" id="alBotKill" title="Stop bot and close all open paper positions">Kill Switch</button>
+        </div>
+      </div>
+
+      <div class="algo-grid">
+        <label class="field">Strategy
+          <select id="alBotStrat" ${st.running ? "disabled" : ""}>
+            ${strats.map((s) => `<option value="${esc(s.id)}" ${s.id === selStrat.id ? "selected" : ""}>${esc(s.name)} (${esc(s.id)})</option>`).join("")}
+          </select>
+        </label>
+        <label class="field">Symbol<input id="alBotSym" value="${esc(curSym)}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Timeframe
+          <select id="alBotTf" ${st.running ? "disabled" : ""}>
+            ${["1m", "5m", "15m", "1h", "1D"].map((t) => `<option value="${t}" ${t === curTf ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field">Fast EMA<input id="alBotFast" type="number" min="2" value="${p.fast ?? 9}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Slow EMA<input id="alBotSlow" type="number" min="3" value="${p.slow ?? 21}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Order Qty<input id="alBotQty" type="number" step="any" min="0.0001" value="${p.qty ?? 1}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Max Notional ($)<input id="alBotMaxNot" type="number" min="1" value="${lim.maxPositionNotional}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Max Positions<input id="alBotMaxPos" type="number" min="1" value="${lim.maxOpenPositions}" ${st.running ? "disabled" : ""}></label>
+        <label class="field">Daily Loss Limit ($)<input id="alBotDailyLoss" type="number" min="1" value="${lim.dailyLossLimit}" ${st.running ? "disabled" : ""}></label>
+      </div>
+
+      <div class="algo-log-head">
+        <span>Execution Log (<code>data/algo-log.jsonl</code>)</span>
+        <span class="muted">Paper Cash: $${Number(st.paper?.cash ?? 100000).toLocaleString(undefined, { maximumFractionDigits: 2 })} · Open Positions: ${Object.keys(st.paper?.positions || {}).length}</span>
+      </div>
+      <div class="algo-logs" id="alBotLogs">
+        ${(logs || []).length
+          ? logs.map((l) => `<div class="algo-log-row ${esc(String(l.type || "").toLowerCase())}">
+              <span class="algo-log-ts">${esc(new Date(l.ts).toLocaleTimeString())}</span>
+              <span class="algo-log-tag">${esc(l.type)}</span>
+              <span class="algo-log-msg">${esc(l.symbol || "")} ${l.side ? esc(l.side.toUpperCase()) : l.action ? esc(l.action) : ""} ${l.qty != null ? esc(l.qty) : ""} ${l.price != null ? `@ ${esc(l.price)}` : ""} ${l.reason ? `— ${esc(l.reason)}` : ""}</span>
+              ${l.feedSource ? `<span class="muted">${esc(l.feedSource)}</span>` : ""}
+            </div>`).join("")
+          : '<div class="pad hint-text">No algo events yet. Click <b>Start Bot</b> to evaluate closed bars in INTERNAL_PAPER mode.</div>'}
+      </div>
+    </div>`;
+
+    container.querySelector("#alBotToggle").onclick = async () => {
+      try {
+        if (st.running) {
+          await api.post("/api/algo/stop", {});
+          app.toast("Algo Bot stopped.");
+        } else {
+          await api.post("/api/algo/start", {
+            strategyId: container.querySelector("#alBotStrat").value,
+            symbol: container.querySelector("#alBotSym").value.trim(),
+            timeframe: container.querySelector("#alBotTf").value,
+            params: {
+              fast: Number(container.querySelector("#alBotFast").value) || 9,
+              slow: Number(container.querySelector("#alBotSlow").value) || 21,
+              qty: Number(container.querySelector("#alBotQty").value) || 1,
+            },
+            limits: {
+              maxPositionNotional: Number(container.querySelector("#alBotMaxNot").value) || 25000,
+              maxOpenPositions: Number(container.querySelector("#alBotMaxPos").value) || 5,
+              dailyLossLimit: Number(container.querySelector("#alBotDailyLoss").value) || 1000,
+            },
+          });
+          app.toast("Algo Bot started (INTERNAL_PAPER).");
+        }
+        render(container);
+      } catch (e) {
+        app.toast(e.message, "err");
+      }
+    };
+
+    container.querySelector("#alBotKill").onclick = async () => {
+      if (!confirm("Activate Kill Switch? This stops the bot and closes all open paper positions.")) return;
+      try {
+        const res = await api.post("/api/algo/kill", {});
+        app.toast(`Kill Switch executed (${res.closed?.length || 0} position(s) closed).`, "alert");
+        render(container);
+      } catch (e) {
+        app.toast(e.message, "err");
+      }
+    };
+
+    if (st.running) {
+      pollTimer = setInterval(() => {
+        if (!document.body.contains(container) || container.closest(".collapsed")) {
+          clearInterval(pollTimer);
+          return;
+        }
+        render(container);
+      }, 5000);
+    }
+  }
+
+  return { render };
+}

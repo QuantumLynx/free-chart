@@ -13,6 +13,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as data from "./lib/providers.js";
 import * as feeds from "./lib/feeds.js";
 import { feedRouter } from "./lib/feeds/router.js";
+import { AlgoRunner } from "./lib/algo/runner.js";
+import {
+  appendAlgoLog,
+  closeAllPaperPositions,
+  ensurePaperAccount,
+  readAlgoLogs,
+  routeOrder,
+} from "./lib/algo/router.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
 import * as store from "./lib/store.js";
@@ -181,6 +189,13 @@ async function loadCustom(file) {
 
 // ---------- server-sent events (alerts pop up in the browser) ----------
 const clients = new Set();
+const algoRunner = new AlgoRunner({
+  fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
+  getRoute: (s) => feedRouter.getRoute(s),
+  getAccount: () => ensurePaperAccount(store.read("state", {})),
+  onSignal: (args) => routeOrder(args),
+  onLog: (entry) => appendAlgoLog(entry),
+});
 function broadcast(type, payload) {
   const msg = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const res of clients) res.write(msg);
@@ -391,6 +406,29 @@ async function handle(req, res) {
           outputs: (d.outputs || []).map((o) => o.key),
         })),
       );
+    if (p === "/api/algo/status") {
+      const paper = ensurePaperAccount(store.read("state", {}));
+      await algoRunner.ensureStrategies();
+      return send(res, 200, {
+        ...algoRunner.status(),
+        paper: { cash: paper.cash, positions: paper.positions },
+      });
+    }
+    if (p === "/api/algo/start" && req.method === "POST") {
+      const body = await readBody(req);
+      return send(res, 200, await algoRunner.start(body || {}));
+    }
+    if (p === "/api/algo/stop" && req.method === "POST") {
+      return send(res, 200, algoRunner.stop("Manual stop"));
+    }
+    if (p === "/api/algo/kill" && req.method === "POST") {
+      algoRunner.stop("KILL_SWITCH");
+      const closed = closeAllPaperPositions("KILL_SWITCH");
+      return send(res, 200, { ok: true, closed, status: algoRunner.status() });
+    }
+    if (p === "/api/algo/logs") {
+      return send(res, 200, readAlgoLogs(Number(q.limit) || 100));
+    }
     if (p === "/api/watchlist/import-tv" && req.method === "POST") {
       const body = await readBody(req, 64e3);
       let u;

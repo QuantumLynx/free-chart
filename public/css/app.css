@@ -961,6 +961,109 @@ table.t tbody tr:hover {
   background: currentColor;
 }
 
+/* Algo Bot UI */
+.algo-wrap {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.algo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.algo-badges,
+.algo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.algo-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.algo-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.algo-status-pill.on {
+  color: var(--up);
+  border-color: rgba(38, 166, 154, 0.45);
+}
+.algo-status-pill.off {
+  color: var(--muted);
+}
+.algo-mode-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.algo-warn {
+  font-size: 11px;
+  color: var(--down);
+  font-weight: 600;
+}
+.algo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.algo-log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.algo-logs {
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.algo-log-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 11px;
+  border-bottom: 1px solid var(--border);
+}
+.algo-log-ts {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.algo-log-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--hover);
+}
+.algo-log-row.fill .algo-log-tag {
+  color: var(--up);
+}
+.algo-log-row.risk_block .algo-log-tag,
+.algo-log-row.kill_switch .algo-log-tag {
+  color: var(--down);
+}
+.algo-log-msg {
+  flex: 1;
+}
+
 /* TradingView-style Portfolio Manager */
 .pf-wrap {
   padding: 12px 16px;
