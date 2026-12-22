@@ -97,6 +97,7 @@ class App {
     await this.loadCustomIndicators();
     this.buildToolbar();
     this.buildDrawbar();
+    this.buildRangeBar();
     this.setLayout(this.state.layout, false);
     if (migratedVol) this.persist();
     this.panels = initPanels(this);
@@ -370,6 +371,49 @@ class App {
     }
     this.syncToolbar();
     this.persist();
+  }
+
+  buildRangeBar() {
+    const bar = $("#rangeBar");
+    if (!bar) return;
+    const setActive = (key) => {
+      bar.querySelectorAll("[data-range]").forEach((b) => b.classList.toggle("active", b.dataset.range === key));
+    };
+    bar.onclick = async (e) => {
+      const btn = e.target.closest("[data-range]");
+      if (!btn || !this.active) return;
+      const key = btn.dataset.range;
+      setActive(key);
+      $("#rangeInfo").textContent = "";
+      await this.active.setDateRange(key);
+      this.persist();
+    };
+    $("#rangeCustomBtn").onclick = () => {
+      if (!this.active) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const fromDef = new Date(Date.now() - 90 * 86400e3).toISOString().slice(0, 10);
+      const card = this.modal(
+        "Custom date range",
+        `<div class="form-grid">
+          <label class="field">From<input id="rngFrom" type="date" value="${fromDef}"></label>
+          <label class="field">To<input id="rngTo" type="date" value="${today}"></label>
+        </div>`,
+        { foot: '<button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>Apply</button>' },
+      );
+      card.querySelector("[data-cancel]").onclick = () => this.closeModal();
+      card.querySelector("[data-ok]").onclick = async () => {
+        const f = card.querySelector("#rngFrom").value;
+        const t = card.querySelector("#rngTo").value;
+        if (!f || !t || f > t) return this.toast("Choose a valid From / To range.", "err");
+        const fromSec = Math.floor(Date.parse(f + "T00:00:00Z") / 1000);
+        const toSec = Math.floor(Date.parse(t + "T23:59:59Z") / 1000);
+        this.closeModal();
+        setActive("");
+        $("#rangeInfo").textContent = `${f} → ${t}`;
+        await this.active.setCustomRange(fromSec, toSec);
+        this.persist();
+      };
+    };
   }
 
   buildDrawbar() {

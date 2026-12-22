@@ -400,6 +400,71 @@ export class ChartPane {
     this.render(true);
   }
 
+  async setDateRange(key) {
+    if (!this.shown.length) return;
+    if (key === "ALL") {
+      this.chart.timeScale().fitContent();
+      return;
+    }
+    if (key === "1D" && !isIntraday(this.cfg.tf)) {
+      this.cfg.tf = "5m";
+      this.app.syncToolbar?.();
+      await this.load();
+    } else if (key === "5D" && !isIntraday(this.cfg.tf)) {
+      this.cfg.tf = "15m";
+      this.app.syncToolbar?.();
+      await this.load();
+    } else if (!["1D", "5D"].includes(key) && isIntraday(this.cfg.tf)) {
+      this.cfg.tf = "1D";
+      this.app.syncToolbar?.();
+      await this.load();
+    }
+    if (!this.shown.length) return;
+    const last = this.shown.at(-1).time;
+    const nowD = new Date(last * 1000);
+    let from;
+    if (key === "1D") from = last - 86400;
+    else if (key === "5D") from = last - 5 * 86400;
+    else if (key === "1M") from = last - 30 * 86400;
+    else if (key === "3M") from = last - 90 * 86400;
+    else if (key === "6M") from = last - 182 * 86400;
+    else if (key === "YTD") from = Math.floor(Date.UTC(nowD.getUTCFullYear(), 0, 1) / 1000);
+    else if (key === "1Y") from = last - 365 * 86400;
+    else if (key === "5Y") from = last - 5 * 365 * 86400;
+    else return this.chart.timeScale().fitContent();
+
+    this.applyTimeWindow(from, last);
+  }
+
+  async setCustomRange(fromSec, toSec) {
+    if (isIntraday(this.cfg.tf) && toSec - fromSec > 45 * 86400) {
+      this.cfg.tf = "1D";
+      this.app.syncToolbar?.();
+      await this.load();
+    }
+    this.applyTimeWindow(fromSec, toSec);
+  }
+
+  applyTimeWindow(fromSec, toSec) {
+    if (!this.shown.length) return;
+    let fromIdx = this.shown.findIndex((b) => b.time >= fromSec);
+    if (fromIdx < 0) fromIdx = 0;
+    let toIdx = this.shown.length - 1;
+    for (let i = this.shown.length - 1; i >= 0; i--) {
+      if (this.shown[i].time <= toSec) {
+        toIdx = i;
+        break;
+      }
+    }
+    if (toIdx <= fromIdx) {
+      fromIdx = Math.max(0, toIdx - 10);
+    }
+    this.chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(-2, fromIdx - 1),
+      to: toIdx + 2,
+    });
+  }
+
   updatePricePlus(e) {
     if (!this.plusEl || !this.bars.length || !this.main) return;
     const rect = this.chartEl.getBoundingClientRect();
