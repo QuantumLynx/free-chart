@@ -69,6 +69,7 @@ class App {
     this.settings = {
       theme: "dark",
       volume: false,
+      stockFeed: "yahoo",
       bars: 3000,
       utc: false,
       stayInDrawMode: false,
@@ -933,6 +934,15 @@ class App {
   onPrice(symbol, price) {
     this.prices[symbol] = price;
     for (const fn of this.priceListeners) fn(symbol, price);
+  }
+  setFeedMeta(symbol, meta) {
+    this.feedMeta ||= {};
+    const prev = this.feedMeta[symbol];
+    if (prev && prev.source === meta.source && prev.mode === meta.mode) return;
+    this.feedMeta[symbol] = meta;
+    for (const p of this.panes || []) {
+      if (p.cfg.symbol === symbol) p.updateLegend();
+    }
   }
 
   listenAlerts() {

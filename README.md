@@ -64,6 +64,7 @@ For deeper US intraday history or exchange-specific feeds, create `data/feeds.js
 
 ```json
 {
+  "finnhub": { "apiKey": "..." },
   "alpaca":  { "keyId": "PK...", "secretKey": "...", "feed": "iex" },
   "polygon": { "apiKey": "..." },
   "oanda":   { "token": "...", "account": "practice" },
@@ -71,7 +72,8 @@ For deeper US intraday history or exchange-specific feeds, create `data/feeds.js
 }
 ```
 
-- **Alpaca:** Free paper-trading key gives live US stock/ETF prices on the IEX feed (`"feed": "sip"` for paid full-market feed).
+- **Finnhub (optional):** Live WebSocket quotes (up to 50 active US stock/ETF slots) + rate-limited REST fallback (55 calls/min cap).
+- **Alpaca:** Free paper-trading key gives live US stock/ETF prices on the IEX feed (`"feed": "sip"` for paid full-market feed) and handles overflow slots 51–80.
 - **Polygon (Massive):** US stocks & CME futures.
 - **OANDA:** Forex & metals.
 - **Finviz (Elite, optional):** Enriches Snapshot, Financials, Screener, and Heatmap with Finviz ratios and fundamentals when a Finviz Elite auth token is provided.

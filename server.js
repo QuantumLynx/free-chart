@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as data from "./lib/providers.js";
 import * as feeds from "./lib/feeds.js";
+import { feedRouter } from "./lib/feeds/router.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
 import * as store from "./lib/store.js";
@@ -238,6 +239,7 @@ async function handle(req, res) {
         platform: process.platform,
         providers: data.health,
         feeds: feeds.configured(),
+        router: feedRouter.getStatus(),
         yahoo: data.yahooAvailable() ? "available" : "rate limited",
         alerts: alerts.list().filter((a) => a.active).length,
       });

@@ -930,13 +930,16 @@ export function initPanels(app) {
   }
   async function refreshQuotes() {
     const shown = shownLists(app.state.watchlists, app.state.activeWatchlist, showAll()).flatMap((l) => app.state.watchlists[l]).filter((s) => !isSection(s));
-    const syms = [...new Set([...shown, ...paperSymbols()])];
+    const chartSyms = (app.panes || []).map((p) => p.cfg.symbol).filter(Boolean);
+    const syms = [...new Set([...chartSyms, ...shown, ...paperSymbols()])];
     if (!syms.length) return;
     try {
       const q = await api.quotes(syms);
       Object.assign(quotes, q);
-      for (const [s, v] of Object.entries(q))
+      for (const [s, v] of Object.entries(q)) {
         if (v.price) app.onPrice(s, v.price);
+        if (v.source) app.setFeedMeta?.(s, { source: v.source, mode: v.mode || "REST" });
+      }
       if (sideTab === "watchlist") drawRows();
     } catch {
       /* offline */
