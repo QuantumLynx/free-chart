@@ -24,6 +24,8 @@ import {
   routeOrder,
 } from "./lib/algo/router.js";
 import { AlpacaBroker } from "./lib/algo/brokers/alpaca.js";
+import { OandaBroker } from "./lib/algo/brokers/oanda.js";
+import { sendAlgoWebhook } from "./lib/algo/notify.js";
 import { startReconciler } from "./lib/algo/reconcile.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
@@ -496,7 +498,9 @@ async function handle(req, res) {
       algoReconciler?.stop?.();
       algoReconciler = null;
       const prevMode = algoRunner.mode;
+      const hook = algoRunner.webhookUrl;
       algoRunner.stop("KILL_SWITCH");
+      algoScheduler.killAll("KILL_SWITCH");
       let brokerClosed = null;
       if (prevMode === "ALPACA_PAPER" || prevMode === "ALPACA_LIVE") {
         try {
@@ -504,8 +508,15 @@ async function handle(req, res) {
         } catch (e) {
           appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: e.message, mode: prevMode });
         }
+      } else if (prevMode === "OANDA_PRACTICE" || prevMode === "OANDA_LIVE") {
+        try {
+          brokerClosed = await new OandaBroker({ mode: prevMode }).closeAllPositions();
+        } catch (e) {
+          appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: e.message, mode: prevMode });
+        }
       }
       const closed = closeAllPaperPositions("KILL_SWITCH");
+      if (hook) await sendAlgoWebhook(hook, { type: "KILL_SWITCH", mode: prevMode, reason: `Closed ${closed.length} position(s)` });
       return send(res, 200, { ok: true, closed, brokerClosed, status: algoRunner.status() });
     }
     if (p === "/api/algo/logs") {

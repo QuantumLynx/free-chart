@@ -55,6 +55,8 @@ export function initAlgoUI({ app, api }) {
             <option value="INTERNAL_PAPER" ${(st.mode || "INTERNAL_PAPER") === "INTERNAL_PAPER" ? "selected" : ""}>INTERNAL_PAPER (Local Sim)</option>
             <option value="ALPACA_PAPER" ${st.mode === "ALPACA_PAPER" ? "selected" : ""}>ALPACA_PAPER (Alpaca Paper)</option>
             <option value="ALPACA_LIVE" ${st.mode === "ALPACA_LIVE" ? "selected" : ""}>ALPACA_LIVE (Real Money)</option>
+            <option value="OANDA_PRACTICE" ${st.mode === "OANDA_PRACTICE" ? "selected" : ""}>OANDA_PRACTICE (Forex/Metals)</option>
+            <option value="OANDA_LIVE" ${st.mode === "OANDA_LIVE" ? "selected" : ""}>OANDA_LIVE (Real Money FX)</option>
           </select>
         </label>
         <label class="field">Strategy
@@ -73,6 +75,7 @@ export function initAlgoUI({ app, api }) {
         <label class="field">Max Positions<input id="alBotMaxPos" type="number" min="1" value="${lim.maxOpenPositions}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Daily Loss Limit ($)<input id="alBotDailyLoss" type="number" min="1" value="${lim.dailyLossLimit}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Max Total Exposure ($)<input id="alBotMaxExp" type="number" min="1" value="${st.maxTotalExposure || 50000}"></label>
+        <label class="field">Webhook URL (optional)<input id="alBotHook" placeholder="Discord, Slack or Telegram URL" value="${esc(st.webhookUrl || "")}" ${st.running ? "disabled" : ""}></label>
       </div>
       <div id="alBotBtRes"></div>
       ${(st.bots || []).length ? `<div class="algo-bots">
@@ -129,6 +132,7 @@ export function initAlgoUI({ app, api }) {
         strategyId: container.querySelector("#alBotStrat").value,
         symbol: container.querySelector("#alBotSym").value.trim(),
         timeframe: container.querySelector("#alBotTf").value,
+        webhookUrl: container.querySelector("#alBotHook").value.trim(),
         maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
         params,
         limits: {
@@ -193,7 +197,7 @@ export function initAlgoUI({ app, api }) {
           app.toast("Algo Bot stopped.");
         } else {
           const cfg = readFormCfg();
-          if (cfg.mode === "ALPACA_LIVE" && !confirm("Switch to ALPACA_LIVE? This submits REAL MONEY orders to Alpaca.")) return;
+          if ((cfg.mode === "ALPACA_LIVE" || cfg.mode === "OANDA_LIVE") && !confirm(`Switch to ${cfg.mode}? This submits REAL MONEY orders.`)) return;
           await api.post("/api/algo/start", cfg);
           app.toast(`Algo Bot started (${cfg.mode}).`);
         }
