@@ -68,9 +68,7 @@ export function initAlgoUI({ app, api }) {
             ${["1m", "5m", "15m", "1h", "1D"].map((t) => `<option value="${t}" ${t === curTf ? "selected" : ""}>${t}</option>`).join("")}
           </select>
         </label>
-        <label class="field">Fast EMA<input id="alBotFast" type="number" min="2" value="${p.fast ?? 9}" ${st.running ? "disabled" : ""}></label>
-        <label class="field">Slow EMA<input id="alBotSlow" type="number" min="3" value="${p.slow ?? 21}" ${st.running ? "disabled" : ""}></label>
-        <label class="field">Order Qty<input id="alBotQty" type="number" step="any" min="0.0001" value="${p.qty ?? 1}" ${st.running ? "disabled" : ""}></label>
+        <div id="alBotParams" style="display:contents"></div>
         <label class="field">Max Notional ($)<input id="alBotMaxNot" type="number" min="1" value="${lim.maxPositionNotional}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Max Positions<input id="alBotMaxPos" type="number" min="1" value="${lim.maxOpenPositions}" ${st.running ? "disabled" : ""}></label>
         <label class="field">Daily Loss Limit ($)<input id="alBotDailyLoss" type="number" min="1" value="${lim.dailyLossLimit}" ${st.running ? "disabled" : ""}></label>
@@ -105,24 +103,42 @@ export function initAlgoUI({ app, api }) {
       </div>
     </div>`;
 
-    const readFormCfg = () => ({
-      mode: container.querySelector("#alBotMode").value,
-      strategyId: container.querySelector("#alBotStrat").value,
-      symbol: container.querySelector("#alBotSym").value.trim(),
-      timeframe: container.querySelector("#alBotTf").value,
-      maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
-      params: {
-        fast: Number(container.querySelector("#alBotFast").value) || 9,
-        slow: Number(container.querySelector("#alBotSlow").value) || 21,
-        qty: Number(container.querySelector("#alBotQty").value) || 1,
-      },
-      limits: {
-        maxPositionNotional: Number(container.querySelector("#alBotMaxNot").value) || 25000,
-        maxOpenPositions: Number(container.querySelector("#alBotMaxPos").value) || 5,
-        dailyLossLimit: Number(container.querySelector("#alBotDailyLoss").value) || 1000,
+    const renderParamInputs = (stratId) => {
+      const sObj = strats.find((s) => s.id === stratId) || strats[0];
+      const sp = sObj?.params || { qty: 1 };
+      const box = container.querySelector("#alBotParams");
+      if (!box) return;
+      box.innerHTML = Object.entries(sp)
+        .map(([k, defVal]) => {
+          const val = st.strategyId === stratId && st.params?.[k] != null ? st.params[k] : defVal;
+          const lbl = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+          return `<label class="field">${esc(lbl)}<input data-aparam="${esc(k)}" type="number" step="any" value="${esc(val)}" ${st.running ? "disabled" : ""}></label>`;
+        })
+        .join("");
+    };
+    renderParamInputs(selStrat.id);
+    container.querySelector("#alBotStrat").onchange = (ev) => renderParamInputs(ev.target.value);
+
+    const readFormCfg = () => {
+      const params = {};
+      container.querySelectorAll("[data-aparam]").forEach((el) => {
+        params[el.dataset.aparam] = Number(el.value);
+      });
+      return {
+        mode: container.querySelector("#alBotMode").value,
+        strategyId: container.querySelector("#alBotStrat").value,
+        symbol: container.querySelector("#alBotSym").value.trim(),
+        timeframe: container.querySelector("#alBotTf").value,
         maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
-      },
-    });
+        params,
+        limits: {
+          maxPositionNotional: Number(container.querySelector("#alBotMaxNot").value) || 25000,
+          maxOpenPositions: Number(container.querySelector("#alBotMaxPos").value) || 5,
+          dailyLossLimit: Number(container.querySelector("#alBotDailyLoss").value) || 1000,
+          maxTotalExposure: Number(container.querySelector("#alBotMaxExp").value) || 50000,
+        },
+      };
+    };
 
     container.querySelector("#alBotBt").onclick = async () => {
       const cfg = readFormCfg();

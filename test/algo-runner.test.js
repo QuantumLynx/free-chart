@@ -9,7 +9,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fc-algo-test-"));
 process.env.QT_DATA_DIR = tmpDir;
 
 const { default: emaCross } = await import("../strategies/ema-cross.js");
-const { AlgoRunner } = await import("../lib/algo/runner.js");
+const { AlgoRunner, loadStrategies } = await import("../lib/algo/runner.js");
 const { checkRisk } = await import("../lib/algo/risk.js");
 const { closeAllPaperPositions, readAlgoLogs, routeOrder } = await import("../lib/algo/router.js");
 const store = await import("../lib/store.js");
@@ -178,4 +178,22 @@ test("Risk guardrails block oversized/daily-loss orders and routeOrder persists 
   assert.ok(logs.some((l) => l.type === "FILL"));
   assert.ok(logs.some((l) => l.type === "RISK_BLOCK"));
   assert.ok(logs.some((l) => l.type === "KILL_SWITCH"));
+});
+
+test("All bundled strategies load and execute cleanly on historical bars", async () => {
+  const strats = await loadStrategies();
+  assert.ok(strats.has("ema-cross"));
+  assert.ok(strats.has("rsi-reversion"));
+  assert.ok(strats.has("macd-momentum"));
+  assert.ok(strats.has("bb-breakout"));
+
+  const bars = Array.from({ length: 60 }, (_, i) => {
+    const c = 100 + Math.sin(i / 4) * 15;
+    return { time: 1700000000 + i * 900, open: c, high: c + 2, low: c - 2, close: c, volume: 1000 };
+  });
+
+  for (const s of strats.values()) {
+    const res = s.onBar({ bars, bar: bars.at(-1), index: bars.length - 1, params: s.params, position: null, ta });
+    assert.ok(["BUY", "SELL", "CLOSE", "HOLD"].includes(res.action), `${s.id} returned invalid action`);
+  }
 });
