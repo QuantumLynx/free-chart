@@ -21,6 +21,8 @@ import {
   readAlgoLogs,
   routeOrder,
 } from "./lib/algo/router.js";
+import { AlpacaBroker } from "./lib/algo/brokers/alpaca.js";
+import { startReconciler } from "./lib/algo/reconcile.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
 import * as store from "./lib/store.js";
@@ -189,6 +191,7 @@ async function loadCustom(file) {
 
 // ---------- server-sent events (alerts pop up in the browser) ----------
 const clients = new Set();
+let algoReconciler = null;
 const algoRunner = new AlgoRunner({
   fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
   getRoute: (s) => feedRouter.getRoute(s),
@@ -416,15 +419,43 @@ async function handle(req, res) {
     }
     if (p === "/api/algo/start" && req.method === "POST") {
       const body = await readBody(req);
-      return send(res, 200, await algoRunner.start(body || {}));
+      const status = await algoRunner.start(body || {});
+      algoReconciler?.stop?.();
+      if (status.mode === "ALPACA_PAPER" || status.mode === "ALPACA_LIVE") {
+        const broker = new AlpacaBroker({ mode: status.mode });
+        algoReconciler = startReconciler({
+          broker,
+          getLocalPositions: () => ensurePaperAccount(store.read("state", {})).positions,
+          onSync: (posMap) => {
+            const st = store.read("state", {});
+            ensurePaperAccount(st).positions = posMap;
+            store.write("state", st);
+          },
+          onLog: (e) => appendAlgoLog(e),
+        });
+      }
+      return send(res, 200, status);
     }
     if (p === "/api/algo/stop" && req.method === "POST") {
+      algoReconciler?.stop?.();
+      algoReconciler = null;
       return send(res, 200, algoRunner.stop("Manual stop"));
     }
     if (p === "/api/algo/kill" && req.method === "POST") {
+      algoReconciler?.stop?.();
+      algoReconciler = null;
+      const prevMode = algoRunner.mode;
       algoRunner.stop("KILL_SWITCH");
+      let brokerClosed = null;
+      if (prevMode === "ALPACA_PAPER" || prevMode === "ALPACA_LIVE") {
+        try {
+          brokerClosed = await new AlpacaBroker({ mode: prevMode }).closeAllPositions();
+        } catch (e) {
+          appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: e.message, mode: prevMode });
+        }
+      }
       const closed = closeAllPaperPositions("KILL_SWITCH");
-      return send(res, 200, { ok: true, closed, status: algoRunner.status() });
+      return send(res, 200, { ok: true, closed, brokerClosed, status: algoRunner.status() });
     }
     if (p === "/api/algo/logs") {
       return send(res, 200, readAlgoLogs(Number(q.limit) || 100));

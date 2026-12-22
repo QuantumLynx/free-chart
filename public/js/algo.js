@@ -48,6 +48,13 @@ export function initAlgoUI({ app, api }) {
       </div>
 
       <div class="algo-grid">
+        <label class="field">Execution Mode
+          <select id="alBotMode" ${st.running ? "disabled" : ""}>
+            <option value="INTERNAL_PAPER" ${(st.mode || "INTERNAL_PAPER") === "INTERNAL_PAPER" ? "selected" : ""}>INTERNAL_PAPER (Local Sim)</option>
+            <option value="ALPACA_PAPER" ${st.mode === "ALPACA_PAPER" ? "selected" : ""}>ALPACA_PAPER (Alpaca Paper)</option>
+            <option value="ALPACA_LIVE" ${st.mode === "ALPACA_LIVE" ? "selected" : ""}>ALPACA_LIVE (Real Money)</option>
+          </select>
+        </label>
         <label class="field">Strategy
           <select id="alBotStrat" ${st.running ? "disabled" : ""}>
             ${strats.map((s) => `<option value="${esc(s.id)}" ${s.id === selStrat.id ? "selected" : ""}>${esc(s.name)} (${esc(s.id)})</option>`).join("")}
@@ -89,7 +96,10 @@ export function initAlgoUI({ app, api }) {
           await api.post("/api/algo/stop", {});
           app.toast("Algo Bot stopped.");
         } else {
+          const mode = container.querySelector("#alBotMode").value;
+          if (mode === "ALPACA_LIVE" && !confirm("Switch to ALPACA_LIVE? This submits REAL MONEY orders to Alpaca.")) return;
           await api.post("/api/algo/start", {
+            mode,
             strategyId: container.querySelector("#alBotStrat").value,
             symbol: container.querySelector("#alBotSym").value.trim(),
             timeframe: container.querySelector("#alBotTf").value,
