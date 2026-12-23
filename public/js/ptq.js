@@ -1,7 +1,7 @@
 // PTQ connector UI: "Check with PTQ" under the strategy tester, and the PTQ tab.
 // The terminal only reads from PTQ and can only make it do less (stop, disarm).
 // Arming a strategy to trade happens in PTQ itself, on the command line.
-import { api, esc, fmtPrice, fmtNum, ticker } from "./api.js";
+import { api, esc, safeUrl, fmtPrice, fmtNum, ticker } from "./api.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 let cached = null,
@@ -37,7 +37,7 @@ function notConnected(st, tried = false) {
       <h3 class="ptq-title">Trade it <em>for real.</em></h3>
       <p class="ptq-lead">The quant checks run on your computer. PTQ takes the same rules further and trades the ones that pass through your own exchange or broker account.</p>
       <div class="ptq-actions">
-        <div class="ptq-action"><a class="btn ptq" href="${esc(st.site)}" target="_blank" rel="noopener">Trade on PTQ &#8599;</a><span>New to PTQ? Start here.</span></div>
+        <div class="ptq-action"><a class="btn ptq" href="${esc(safeUrl(st.site))}" target="_blank" rel="noopener">Trade on PTQ &#8599;</a><span>New to PTQ? Start here.</span></div>
         <div class="ptq-action"><button class="btn ptq-outline" data-ptq-retry>I already have PTQ</button><span>${tried ? "Not found. Open PTQ on this computer, then try again." : "Connect your PTQ account to this tool."}</span></div>
       </div>
     </div>
@@ -97,7 +97,7 @@ function resultHtml(r) {
   const [cls, label] = VERDICT[v?.verdict] || ["", "No verdict"];
   const m = r.metrics || {};
   const metric = (k, val) =>
-    `<div class="stat"><div class="k">${k}</div><div class="v">${val ?? "—"}</div></div>`;
+    `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(val ?? "—")}</div></div>`;
   const pct = (x) => (x == null ? "—" : `${x >= 0 ? "+" : ""}${x}%`);
   let html = "";
   if (r.provenance !== "real-engine")
@@ -112,7 +112,7 @@ function resultHtml(r) {
   html += `<div class="stats" style="margin-top:8px">${metric("PTQ net return", pct(m.netReturnPct))}${metric("PTQ Sharpe", m.sharpe)}${metric("PTQ max drawdown", m.maxDrawdownPct == null ? "—" : `-${m.maxDrawdownPct}%`)}${metric("PTQ trades", m.trades)}</div>`;
   html += `<p class="hint-text">PTQ tested ${esc(r.instrument)} on ${esc(r.timeframe)} with its own costs and fills, so its numbers won't match this tester's exactly.</p>`;
   for (const n of r.notes || []) html += `<p class="hint-text">${esc(n)}</p>`;
-  html += `<p>Saved in your PTQ as <b>${esc(r.strategyName)}</b>. <a class="link" href="${esc(r.links.strategy)}" target="_blank" rel="noopener">Open it in PTQ</a></p>`;
+  html += `<p>Saved in your PTQ as <b>${esc(r.strategyName)}</b>. <a class="link" href="${esc(safeUrl(r.links?.strategy))}" target="_blank" rel="noopener">Open it in PTQ</a></p>`;
   if (v?.verdict === "block") {
     html +=
       '<p class="hint-text">PTQ wouldn\'t trade this as it stands. Change the rules and check again.</p>';
@@ -120,9 +120,9 @@ function resultHtml(r) {
     const cmd = `ptq arm-strategy ${r.strategyId} --max-notional 100`;
     html += `<div class="ptq-arm"><b>Let PTQ trade it on your exchange</b>
       <ol>
-        <li>Connect your exchange in PTQ: <a class="link" href="${esc(r.links.integrations)}" target="_blank" rel="noopener">Integrations</a>. Your keys stay in PTQ.</li>
+        <li>Connect your exchange in PTQ: <a class="link" href="${esc(safeUrl(r.links?.integrations))}" target="_blank" rel="noopener">Integrations</a>. Your keys stay in PTQ.</li>
         <li>In a terminal, run <code>${esc(cmd)}</code> <button class="btn small" data-copy="${esc(cmd)}">Copy</button><br><span class="hint-text">PTQ shows what you're agreeing to and asks you to add <code>--yes</code>. It asks you to confirm each trade unless you also add <code>--unattended</code>. <code>--max-notional</code> caps each order's size.</span></li>
-        <li>Watch it in the PTQ tab below, or on PTQ's <a class="link" href="${esc(r.links.autopilot)}" target="_blank" rel="noopener">Autopilot</a> page.</li>
+        <li>Watch it in the PTQ tab below, or on PTQ's <a class="link" href="${esc(safeUrl(r.links?.autopilot))}" target="_blank" rel="noopener">Autopilot</a> page.</li>
       </ol>
       <p class="hint-text">Live trading in PTQ is new: start small. Past results don't predict future ones.</p></div>`;
   }
@@ -155,7 +155,7 @@ export async function renderPtqTab(el, app, tried = false) {
     x?.error ? `<p class="down">${esc(x.error)}</p>` : "";
   const when = (t) => (t ? new Date(t).toLocaleString() : "—");
   el.innerHTML = `<div class="tester ptq-brand ptq-tab"><div class="left">
-      <div class="row-flex">${MARK}<span class="ptq-status"><i></i>${esc(st.version || "")} connected · ${esc(st.url)}${st.licensed ? "" : " · no licence on this computer"}</span><span class="spacer"></span><button class="btn small ptq-ghost" data-refresh>Refresh</button><a class="btn small ptq" href="${esc(o.links.app)}" target="_blank" rel="noopener">Open PTQ</a></div>
+      <div class="row-flex">${MARK}<span class="ptq-status"><i></i>${esc(st.version || "")} connected · ${esc(st.url)}${st.licensed ? "" : " · no licence on this computer"}</span><span class="spacer"></span><button class="btn small ptq-ghost" data-refresh>Refresh</button><a class="btn small ptq" href="${esc(safeUrl(o.links?.app))}" target="_blank" rel="noopener">Open PTQ</a></div>
       <h4>Trading</h4>
       ${
         ks.engaged
@@ -177,12 +177,12 @@ export async function renderPtqTab(el, app, tried = false) {
             ]
               .map(
                 ([k, v]) =>
-                  `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`,
+                  `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`,
               )
               .join(
                 "",
               )}</div><p class="hint-text">From ${esc(pf.source || "your broker")}.</p>`
-          : `<p class="hint-text">${esc(pf.message || "No exchange connected in PTQ yet.")} <a class="link" href="${esc(o.links.integrations)}" target="_blank" rel="noopener">Connect one in PTQ</a></p>`
+          : `<p class="hint-text">${esc(pf.message || "No exchange connected in PTQ yet.")} <a class="link" href="${esc(safeUrl(o.links?.integrations))}" target="_blank" rel="noopener">Connect one in PTQ</a></p>`
       }
       ${errLine(pf)}
     </div><div class="right">

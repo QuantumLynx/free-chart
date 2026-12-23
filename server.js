@@ -8,6 +8,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as data from "./lib/providers.js";
@@ -25,7 +26,7 @@ import {
 } from "./lib/algo/router.js";
 import { AlpacaBroker } from "./lib/algo/brokers/alpaca.js";
 import { OandaBroker } from "./lib/algo/brokers/oanda.js";
-import { sendAlgoWebhook } from "./lib/algo/notify.js";
+import { assertSafeWebhookUrl, sendAlgoWebhook, validateWebhookUrlSync } from "./lib/algo/notify.js";
 import { startReconciler } from "./lib/algo/reconcile.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
@@ -62,11 +63,24 @@ const MIME = {
 // ---------- helpers ----------
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
+const SEC_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+function redactSecrets(msg) {
+  return String(msg || "")
+    .replace(/([?&](?:token|auth|apiKey|api_key|key)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]");
+}
+
 function send(res, status, body, headers = {}) {
   const isStr = typeof body === "string" || Buffer.isBuffer(body);
   res.writeHead(status, {
     "Content-Type": isStr ? "text/plain; charset=utf-8" : "application/json",
     "Cache-Control": "no-store",
+    ...SEC_HEADERS,
     ...headers,
   });
   res.end(isStr ? body : JSON.stringify(body));
@@ -108,12 +122,29 @@ async function readText(req, limit = 300e6) {
 
 // The server only answers to this machine's browser. Writes need a custom header, which a random
 // website can't add to a cross-site request, so other pages can't drive your terminal.
+const isLoopbackAddr = (addr = "") =>
+  addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+
+function validBearerToken(headerValue, expectedToken) {
+  if (!expectedToken || typeof headerValue !== "string" || !headerValue.startsWith("Bearer ")) {
+    return false;
+  }
+  const got = Buffer.from(headerValue.slice(7), "utf8");
+  const exp = Buffer.from(expectedToken, "utf8");
+  return got.length === exp.length && crypto.timingSafeEqual(got, exp);
+}
+
 function allowed(req) {
   const host = (req.headers.host || "")
     .replace(/:\d+$/, "")
     .replace(/^\[|\]$/g, "");
   const okHosts = new Set(["localhost", "127.0.0.1", "::1", ...lanAddresses()]);
   if (!okHosts.has(host)) return false;
+  // Block cross-site browser requests to API endpoints (prevents cross-site GET side effects).
+  const sfs = req.headers["sec-fetch-site"];
+  if (sfs && sfs !== "same-origin" && sfs !== "none" && String(req.url || "").startsWith("/api/")) {
+    return false;
+  }
   if (req.method !== "GET" && req.method !== "HEAD") {
     if (req.headers["x-qt"] !== "1") return false;
     const origin = req.headers.origin;
@@ -123,6 +154,13 @@ function allowed(req) {
       } catch {
         return false; // "null" and other opaque origins
       }
+    }
+  }
+  // Any non-loopback caller (e.g., when HOST=0.0.0.0) must authenticate with QT_AUTH_TOKEN.
+  const remote = req.socket?.remoteAddress;
+  if (remote && !isLoopbackAddr(remote)) {
+    if (!validBearerToken(req.headers.authorization, process.env.QT_AUTH_TOKEN)) {
+      return false;
     }
   }
   return true;
@@ -136,7 +174,7 @@ function lanAddresses() {
     .map((i) => i.address);
 }
 
-const CSP = "script-src 'self'; object-src 'none'; base-uri 'self'";
+const CSP = "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
 function serveStatic(res, baseDir, rel) {
   const file = path.normalize(path.join(baseDir, rel));
@@ -145,6 +183,7 @@ function serveStatic(res, baseDir, rel) {
     if (err || !st.isFile()) return send(res, 404, "Not found");
     res.writeHead(200, {
       "Content-Type": MIME[path.extname(file)] || "application/octet-stream",
+      ...SEC_HEADERS,
       // Only the app's own script files run: text that slips into the page as HTML can't execute.
       ...(path.extname(file) === ".html" ? { "Content-Security-Policy": CSP } : {}),
       "Cache-Control": rel.startsWith("vendor/")
@@ -195,6 +234,7 @@ async function loadCustom(file) {
 
 // ---------- server-sent events (alerts pop up in the browser) ----------
 const clients = new Set();
+const MAX_SSE_CLIENTS = 50;
 let algoReconciler = null;
 const algoRunner = new AlgoRunner({
   fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
@@ -203,21 +243,42 @@ const algoRunner = new AlgoRunner({
   onSignal: (args) => routeOrder(args),
   onLog: (entry) => appendAlgoLog(entry),
 });
+const syncAlgoPriority = () => {
+  const syms = [
+    ...(algoRunner.running && algoRunner.symbol ? [algoRunner.symbol] : []),
+    ...algoScheduler.activeSymbols(),
+  ];
+  feedRouter.setPrioritySymbols(syms);
+};
 const algoScheduler = new AlgoScheduler({
   fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
   getRoute: (s) => feedRouter.getRoute(s),
   getAccount: () => ensurePaperAccount(store.read("state", {})),
   onSignal: (args) => routeOrder(args),
   onLog: (entry) => appendAlgoLog(entry),
-  onPriorityChange: (syms) => feedRouter.setPrioritySymbols(syms),
+  onPriorityChange: () => syncAlgoPriority(),
 });
 function broadcast(type, payload) {
   const msg = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const res of clients) res.write(msg);
+  for (const res of clients) {
+    try {
+      if (res.writableEnded || res.destroyed) clients.delete(res);
+      else res.write(msg);
+    } catch {
+      clients.delete(res);
+    }
+  }
 }
 alerts.onFire((e) => broadcast("alert", e));
 setInterval(() => {
-  for (const res of clients) res.write(": keep-alive\n\n");
+  for (const res of clients) {
+    try {
+      if (res.writableEnded || res.destroyed) clients.delete(res);
+      else res.write(": keep-alive\n\n");
+    } catch {
+      clients.delete(res);
+    }
+  }
 }, 25000).unref();
 
 async function mapLimit(items, n, fn) {
@@ -459,20 +520,35 @@ async function handle(req, res) {
     }
     if (p === "/api/algo/bots/start" && req.method === "POST") {
       const body = await readBody(req);
-      return send(res, 200, await algoScheduler.startBot(body || {}));
+      const effectiveMode = body?.mode || algoScheduler.bots.get(body?.id)?.mode;
+      if ((effectiveMode === "ALPACA_LIVE" || effectiveMode === "OANDA_LIVE") && body?.confirmLive !== true) {
+        throw httpError(400, `${effectiveMode} requires explicit live trading confirmation (confirmLive: true).`);
+      }
+      if (body?.webhookUrl) validateWebhookUrlSync(body.webhookUrl);
+      const resBot = await algoScheduler.startBot(body || {});
+      syncAlgoPriority();
+      return send(res, 200, resBot);
     }
     if (p === "/api/algo/bots/stop" && req.method === "POST") {
       const body = await readBody(req);
-      return send(res, 200, algoScheduler.stopBot(body?.id) || { ok: false });
+      const out = algoScheduler.stopBot(body?.id) || { ok: false };
+      syncAlgoPriority();
+      return send(res, 200, out);
     }
     if (p.startsWith("/api/algo/bots/") && req.method === "DELETE") {
       const id = decodeURIComponent(p.slice("/api/algo/bots/".length));
       algoScheduler.removeBot(id);
+      syncAlgoPriority();
       return send(res, 200, { ok: true });
     }
     if (p === "/api/algo/start" && req.method === "POST") {
       const body = await readBody(req);
+      if ((body?.mode === "ALPACA_LIVE" || body?.mode === "OANDA_LIVE") && body?.confirmLive !== true) {
+        throw httpError(400, `${body.mode} requires explicit live trading confirmation (confirmLive: true).`);
+      }
+      if (body?.webhookUrl) validateWebhookUrlSync(body.webhookUrl);
       const status = await algoRunner.start(body || {});
+      syncAlgoPriority();
       algoReconciler?.stop?.();
       if (status.mode === "ALPACA_PAPER" || status.mode === "ALPACA_LIVE") {
         const broker = new AlpacaBroker({ mode: status.mode });
@@ -492,27 +568,33 @@ async function handle(req, res) {
     if (p === "/api/algo/stop" && req.method === "POST") {
       algoReconciler?.stop?.();
       algoReconciler = null;
-      return send(res, 200, algoRunner.stop("Manual stop"));
+      const st = algoRunner.stop("Manual stop");
+      syncAlgoPriority();
+      return send(res, 200, st);
     }
     if (p === "/api/algo/kill" && req.method === "POST") {
       algoReconciler?.stop?.();
       algoReconciler = null;
       const prevMode = algoRunner.mode;
+      const activeModes = new Set([prevMode, ...algoScheduler.list().map((b) => b.mode)]);
       const hook = algoRunner.webhookUrl;
       algoRunner.stop("KILL_SWITCH");
       algoScheduler.killAll("KILL_SWITCH");
-      let brokerClosed = null;
-      if (prevMode === "ALPACA_PAPER" || prevMode === "ALPACA_LIVE") {
-        try {
-          brokerClosed = await new AlpacaBroker({ mode: prevMode }).closeAllPositions();
-        } catch (e) {
-          appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: e.message, mode: prevMode });
-        }
-      } else if (prevMode === "OANDA_PRACTICE" || prevMode === "OANDA_LIVE") {
-        try {
-          brokerClosed = await new OandaBroker({ mode: prevMode }).closeAllPositions();
-        } catch (e) {
-          appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: e.message, mode: prevMode });
+      syncAlgoPriority();
+      const brokerClosed = {};
+      for (const m of activeModes) {
+        if (m === "ALPACA_PAPER" || m === "ALPACA_LIVE") {
+          try {
+            brokerClosed[m] = await new AlpacaBroker({ mode: m }).closeAllPositions();
+          } catch (e) {
+            appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: redactSecrets(e.message), mode: m });
+          }
+        } else if (m === "OANDA_PRACTICE" || m === "OANDA_LIVE") {
+          try {
+            brokerClosed[m] = await new OandaBroker({ mode: m }).closeAllPositions();
+          } catch (e) {
+            appendAlgoLog({ type: "KILL_SWITCH_ERROR", reason: redactSecrets(e.message), mode: m });
+          }
         }
       }
       const closed = closeAllPaperPositions("KILL_SWITCH");
@@ -530,7 +612,17 @@ async function handle(req, res) {
         return send(res, 400, { error: "Enter a valid public TradingView watchlist URL (https://www.tradingview.com/watchlists/...)." });
       const r = await fetch(u.toString(), { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
       if (!r.ok) return send(res, 502, { error: `TradingView returned HTTP ${r.status}` });
-      const html = await r.text();
+      try {
+        const finalHost = new URL(r.url).hostname;
+        if (!/(^|\.)tradingview\.com$/i.test(finalHost)) {
+          return send(res, 502, { error: "Unexpected redirect from TradingView" });
+        }
+      } catch {
+        return send(res, 502, { error: "Invalid TradingView response URL" });
+      }
+      const cl = Number(r.headers.get("content-length") || 0);
+      if (cl > 5e6) return send(res, 502, { error: "TradingView response too large" });
+      const html = (await r.text()).slice(0, 5e6);
       const symMatch = html.match(/"symbols"\s*:\s*(\[[^\]]*\])/);
       if (!symMatch) return send(res, 404, { error: "Could not find symbols in that watchlist (make sure it is shared publicly)." });
       const rawSyms = JSON.parse(symMatch[1]);
@@ -558,16 +650,25 @@ async function handle(req, res) {
       if (req.method === "GET") return send(res, 200, store.read("state", {}));
       if (req.method === "PUT") {
         const patch = await readBody(req, 20e6);
-        const next = { ...store.read("state", {}), ...patch };
+        const cleanPatch = Object.create(null);
+        for (const [k, v] of Object.entries(patch)) {
+          if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+          cleanPatch[k] = v;
+        }
+        const next = { ...store.read("state", {}), ...cleanPatch };
         store.write("state", next);
         return send(res, 200, { ok: true });
       }
     }
     if (p === "/api/events") {
+      if (clients.size >= MAX_SSE_CLIENTS) {
+        return send(res, 429, { error: "Too many open event streams" });
+      }
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
+        ...SEC_HEADERS,
       });
       res.write("retry: 3000\n\n");
       clients.add(res);
@@ -601,15 +702,15 @@ async function handle(req, res) {
     }
     if (p === "/api/webhook-test" && req.method === "POST") {
       const { url: hook } = await readBody(req);
-      if (!/^https?:\/\/[^\s]+$/i.test(String(hook || "")))
-        throw httpError(400, "Webhook must be an http(s) URL");
-      const r = await fetch(hook, {
+      const safeUrl = await assertSafeWebhookUrl(hook);
+      const r = await fetch(safeUrl.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: "Quant Terminal test alert",
           content: "Quant Terminal test alert",
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(10000),
       });
       return send(res, 200, { ok: r.ok, status: r.status });
@@ -676,7 +777,7 @@ async function handle(req, res) {
   } catch (e) {
     // Upstream failures are a bad gateway, whatever status the provider used.
     const code = e.upstream ? 502 : e.status >= 400 && e.status < 600 ? e.status : 500;
-    return send(res, code, { error: e.message });
+    return send(res, code, { error: redactSecrets(e.message) });
   }
 }
 
@@ -727,13 +828,19 @@ if (isMain) {
     `\n  Quant Terminal ${VERSION} is running\n\n  Open:  ${url}\n  Stop:  Ctrl+C\n  Data:  ${store.DATA_DIR}\n`,
   );
   if (proxyNote()) console.log(`  ${proxyNote()}\n`);
-  if (HOST !== "127.0.0.1" && HOST !== "localhost")
+  if (HOST !== "127.0.0.1" && HOST !== "localhost") {
     console.log(
       `  Also on your network: ${lanAddresses()
         .filter((a) => a.includes(".") && a !== "127.0.0.1")
         .map((a) => `http://${a}:${port}`)
         .join("  ")}\n`,
     );
+    if (!process.env.QT_AUTH_TOKEN) {
+      console.warn(
+        "  Security notice: non-loopback requests are blocked until QT_AUTH_TOKEN is set.\n",
+      );
+    }
+  }
   if (process.argv.includes("--open") || process.env.QT_OPEN === "1")
     openBrowser(url);
   const bye = () => {

@@ -82,6 +82,18 @@ export const esc = (s) =>
         c
       ],
   );
+export const safeUrl = (u) => {
+  try {
+    const parsed = new URL(String(u || "").trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "#";
+  } catch {
+    return "#";
+  }
+};
+export const safeColor = (c, fallback = "") =>
+  /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|var\(--[a-z0-9-]+\))$/i.test(String(c || "").trim())
+    ? String(c).trim()
+    : fallback;
 // "BINANCE:BTCUSDT" -> "BTCUSDT"; a spread "SPREAD:BINANCE:BTCUSDT / BINANCE:ETHUSDT" -> "BTCUSDT/ETHUSDT".
 export const ticker = (id) => {
   const s = String(id || "");
