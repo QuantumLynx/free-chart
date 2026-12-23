@@ -104,3 +104,24 @@ test("sortSectionedSymbols preserves section headers, respects collapsed section
   // Original list is never mutated
   assert.equal(list[2], "US:TSLA");
 });
+
+test("PRE columns stay on the watchlist only while the US session is pre-market", async () => {
+  const { watchlistShowsPreColumns } = await import("../public/js/watchlist.js");
+  assert.equal(watchlistShowsPreColumns({}), false, "unknown session does not keep stale PRE columns");
+  assert.equal(watchlistShowsPreColumns({ "US:AAPL": { price: 1 } }), false);
+  assert.equal(
+    watchlistShowsPreColumns({ "US:AAPL": { marketSession: "pre" }, "BINANCE:BTCUSDT": { price: 1 } }),
+    true,
+  );
+  assert.equal(watchlistShowsPreColumns({ "US:AAPL": { marketSession: "regular" } }), false);
+  assert.equal(watchlistShowsPreColumns({ "US:AAPL": { marketSession: "post" } }), false);
+  assert.equal(watchlistShowsPreColumns({ "US:AAPL": { marketSession: "closed" } }), false);
+  assert.equal(
+    watchlistShowsPreColumns({
+      "US:AAPL": { marketSession: "pre" },
+      "US:NVDA": { marketSession: "regular" },
+    }),
+    false,
+    "regular session wins if quotes disagree",
+  );
+});

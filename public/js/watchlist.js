@@ -50,6 +50,16 @@ export function sortSymbols(list, by, quotes, name = (s) => s) {
   return [...list].sort((a, b) => (v(a) == null) - (v(b) == null) || sign * ((v(a) ?? 0) - (v(b) ?? 0)));
 }
 
+// PRE / PRE% stay on the table only while Yahoo says the US cash session is still pre-market.
+// Once any quote reports the regular session (or later), those columns come off.
+export function watchlistShowsPreColumns(quotes) {
+  const sessions = Object.values(quotes || {})
+    .map((q) => q?.marketSession)
+    .filter(Boolean);
+  if (sessions.some((s) => s === "regular" || s === "post" || s === "closed")) return false;
+  return sessions.includes("pre");
+}
+
 // Section-aware watchlist ordering: keeps `###Section` headers in place, respects collapsed
 // sections, and sorts symbols within each section without mutating the saved list.
 export function sortSectionedSymbols(list, by, quotes, name = (s) => s, collapsed = {}, listName = "") {
