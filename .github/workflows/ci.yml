@@ -42,15 +42,16 @@ jobs:
           Set-Location $env:USERPROFILE
           Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/zipball/${{ github.sha }}" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile "$env:TEMP\quant-terminal.zip"
           Expand-Archive "$env:TEMP\quant-terminal.zip" -DestinationPath . -Force
-          Get-ChildItem -Directory | Where-Object { $_.Name -like "*quant-terminal-*" } | Select-Object -First 1 | Rename-Item -NewName quant-terminal
-          Test-Path "$env:USERPROFILE\quant-terminal\server.js"
+          Get-ChildItem -Directory | Where-Object { $_.Name -ne "quant-terminal" } | Select-Object -First 1 | Rename-Item -NewName quant-terminal
+          if (-not (Test-Path "$env:USERPROFILE\quant-terminal\server.js")) { exit 1 }
       - name: Download and unpack (curl and tar, as in the prompt)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           cd ~
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.sha }}" | tar -xz
-          mv *quant-terminal-* quant-terminal
+          root=$(find . -maxdepth 1 -mindepth 1 -type d | head -n 1)
+          mv "$root" quant-terminal
           test -f ~/quant-terminal/server.js
       - name: Check, set up, launch, stop (Windows)
         if: runner.os == 'Windows'
