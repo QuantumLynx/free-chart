@@ -1002,6 +1002,7 @@ class App {
               <label class="tv-chk"><input id="stBg" type="checkbox" ${look.statusBg ? "checked" : ""}><span>Background</span></label>
               <input id="stBgOp" type="range" min="0" max="100" value="${look.statusBgOpacity ?? 50}">
             </div>
+            <label class="tv-chk"><input id="stQuickTrade" type="checkbox" ${look.quickTrade ? "checked" : ""}><span>Buy / Sell quick buttons</span></label>
           </div>
 
           <div class="set-pane ${initialTab === "look" ? "" : "hidden"}" data-spane="look">
@@ -1094,6 +1095,7 @@ class App {
         statusIndValues: $("#stIndVals").checked,
         statusBg: $("#stBg").checked,
         statusBgOpacity: Number($("#stBgOp").value) || 0,
+        quickTrade: $("#stQuickTrade").checked,
       };
       Object.assign(s, {
         bars: newBars,

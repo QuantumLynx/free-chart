@@ -1251,6 +1251,10 @@ export class ChartPane {
     }
     const nInd = this.cfg.indicators.length;
     html += "</div>";
+    if (L.quickTrade && lastBar) {
+      const px = fmtPrice(lastBar.close);
+      html += `<div class="qtrade-row"><button class="qtrade-btn sell" data-qtrade="sell" title="Sell ${esc(ticker(this.cfg.symbol))}"><b>${px}</b><span>SELL</span></button><button class="qtrade-btn buy" data-qtrade="buy" title="Buy ${esc(ticker(this.cfg.symbol))}"><b>${px}</b><span>BUY</span></button></div>`;
+    }
     html += `<div class="row">`;
     if (nInd)
       html += `<button class="fold" data-act="fold" title="${this.cfg.legendFolded ? "Show" : "Hide"} indicator list">${this.cfg.legendFolded ? `▸ Indicators (${nInd})` : `▾ Indicators (${nInd})`}</button>`;
@@ -1307,6 +1311,12 @@ export class ChartPane {
       if (ind) this.app.openIndicatorSettings(this, ind, "style");
     };
     this.legendEl.onclick = (e) => {
+      const qt = e.target.closest("[data-qtrade]");
+      if (qt) {
+        e.stopPropagation();
+        document.querySelector('#bottomTabs [data-tab="paper"]')?.click();
+        return;
+      }
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;

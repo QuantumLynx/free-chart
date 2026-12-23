@@ -14,7 +14,7 @@ test('no settings follows the theme', () => {
     statusTitle: true, statusTitleMode: 'ticker', statusOhlc: true, statusBarChange: true,
     statusVolume: false, statusLastDayChange: false,
     statusIndTitles: true, statusIndInputs: true, statusIndValues: true,
-    statusBg: false, statusBgOpacity: 50,
+    statusBg: false, statusBgOpacity: 50, quickTrade: false,
   });
 });
 
@@ -27,7 +27,7 @@ test('symbol and status line settings apply cleanly and clamp bad values', () =>
     statusTitle: false, statusTitleMode: 'full', statusOhlc: false, statusBarChange: false,
     statusVolume: true, statusLastDayChange: true,
     statusIndTitles: false, statusIndInputs: false, statusIndValues: false,
-    statusBg: true, statusBgOpacity: 150,
+    statusBg: true, statusBgOpacity: 150, quickTrade: true,
   }, theme);
   assert.equal(l.body, false);
   assert.equal(l.colorBasedOnPrevClose, true);
@@ -48,6 +48,7 @@ test('symbol and status line settings apply cleanly and clamp bad values', () =>
   assert.equal(l.statusIndValues, false);
   assert.equal(l.statusBg, true);
   assert.equal(l.statusBgOpacity, 100);
+  assert.equal(l.quickTrade, true);
 });
 
 test('custom colours, grid and toggles apply', () => {

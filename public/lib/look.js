@@ -30,6 +30,7 @@ export const LOOK_DEFAULTS = {
   statusIndValues: true,
   statusBg: false,
   statusBgOpacity: 50,
+  quickTrade: false,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -73,5 +74,6 @@ export function chartLook(look = {}, theme = {}) {
     statusIndValues: l.statusIndValues !== false,
     statusBg: !!l.statusBg,
     statusBgOpacity: bgOpacity,
+    quickTrade: !!l.quickTrade,
   };
 }
