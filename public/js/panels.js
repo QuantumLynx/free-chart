@@ -937,6 +937,7 @@ export function initPanels(app) {
     try {
       const q = await api.quotes(syms);
       Object.assign(quotes, q);
+      app.setExtendedQuotes?.(q);
       for (const [s, v] of Object.entries(q)) {
         if (v.price) app.onPrice(s, v.price);
         if (v.source) app.setFeedMeta?.(s, { source: v.source, mode: v.mode || "REST" });

@@ -401,6 +401,16 @@ select.tb option {
   color: var(--muted);
 }
 
+.range-goto {
+  margin-left: auto;
+}
+
+.range-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .side {
   width: 300px;
   border-left: 1px solid var(--border);
@@ -3021,6 +3031,19 @@ body.has-ribbon .main {
   line-height: 16px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.ext-tag {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  pointer-events: none;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border-radius: 2px;
 }
 
 .chart-watermark {

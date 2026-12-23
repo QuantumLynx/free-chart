@@ -9,6 +9,7 @@ import {
 } from "../lib/indicators.js";
 import { parseTf, normTf, keepTf, toCsv, MAX_BARS } from "../lib/series.js";
 import { LOOK_DEFAULTS } from "../lib/look.js";
+import { zonedToUtc, formatClock, zoneLabel } from "../lib/clock.js";
 import { initPanels } from "./panels.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -388,6 +389,36 @@ class App {
       await this.active.setDateRange(key);
       this.persist();
     };
+    this.buildClock();
+    $("#rangeGotoBtn").onclick = () => {
+      if (!this.active) return;
+      const zone = this.chartZone();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const dt = new Date(nowSec * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      const today = `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+      const card = this.modal(
+        "Go to date",
+        `<div class="form-grid">
+          <label class="field">Date<input id="gotoDate" type="date" value="${today}"></label>
+          <label class="field">Time<input id="gotoTime" type="time" value="12:00"></label>
+          <p class="hint-text">Read in the chart's time zone (${esc(zoneLabel(zone))}).</p>
+        </div>`,
+        { foot: '<button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>Go</button>' },
+      );
+      card.querySelector("[data-cancel]").onclick = () => this.closeModal();
+      card.querySelector("[data-ok]").onclick = () => {
+        const d = card.querySelector("#gotoDate").value;
+        const t = card.querySelector("#gotoTime").value;
+        const utc = zonedToUtc(d, t, zone);
+        if (utc == null) return this.toast("Choose a valid date and time.", "err");
+        this.closeModal();
+        setActive("");
+        $("#rangeInfo").textContent = `Centred on ${d} ${t}`;
+        this.active.goToTime(utc);
+        this.persist();
+      };
+    };
     $("#rangeCustomBtn").onclick = () => {
       if (!this.active) return;
       const today = new Date().toISOString().slice(0, 10);
@@ -414,6 +445,25 @@ class App {
         this.persist();
       };
     };
+  }
+
+  // The chart's time zone: the Canvas/Symbol setting, else the browser's zone.
+  chartZone() {
+    return { ...LOOK_DEFAULTS, ...this.settings.look }.timezone || "local";
+  }
+
+  // Live clock in the range bar, in the chart's time zone. Click opens Settings to change it.
+  buildClock() {
+    const btn = $("#rangeClock");
+    if (!btn) return;
+    const tick = () => {
+      const zone = this.chartZone();
+      btn.textContent = `${formatClock(Math.floor(Date.now() / 1000), zone)} ${zoneLabel(zone)}`;
+    };
+    tick();
+    clearInterval(this.clockTimer);
+    this.clockTimer = setInterval(tick, 1000);
+    btn.onclick = () => this.openSettings("symbol");
   }
 
   buildDrawbar() {
@@ -1241,6 +1291,11 @@ class App {
   }
 
   // ---------- prices, alerts, status ----------
+  // Pass the latest quotes to every pane so each can show its extended-hours price tag.
+  setExtendedQuotes(quotes) {
+    for (const p of this.panes || []) p.setExtended?.(quotes[p.cfg.symbol]);
+  }
+
   onPrice(symbol, price) {
     this.prices[symbol] = price;
     for (const fn of this.priceListeners) fn(symbol, price);

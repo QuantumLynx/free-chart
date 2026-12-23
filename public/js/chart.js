@@ -146,16 +146,21 @@ export class ChartPane {
     this.replay = null;
     this.wmCache = {};
     el.innerHTML =
-      '<div class="chart"></div><div class="legend"></div><div class="chart-watermark hidden"></div><div class="pane-msg hidden"></div><div class="bar-countdown hidden"></div><div class="price-guide hidden"></div><button class="price-plus hidden" title="Quick actions at this price">+</button>';
+      '<div class="chart"></div><div class="legend"></div><div class="chart-watermark hidden"></div><div class="pane-msg hidden"></div><div class="bar-countdown hidden"></div><div class="ext-tag hidden"></div><div class="price-guide hidden"></div><button class="price-plus hidden" title="Quick actions at this price">+</button>';
     this.chartEl = el.querySelector(".chart");
     this.legendEl = el.querySelector(".legend");
     this.watermarkEl = el.querySelector(".chart-watermark");
     this.msgEl = el.querySelector(".pane-msg");
     this.countEl = el.querySelector(".bar-countdown");
+    this.extEl = el.querySelector(".ext-tag");
     this.guideEl = el.querySelector(".price-guide");
     this.plusEl = el.querySelector(".price-plus");
     this.plusPrice = null;
-    this.countTimer = setInterval(() => this.tickCountdown(), 1000);
+    this.extQuote = null;
+    this.countTimer = setInterval(() => {
+      this.tickCountdown();
+      this.tickExtended();
+    }, 1000);
     this.createChart();
     el.addEventListener("mousedown", () => app.setActive(this), true);
   }
@@ -506,6 +511,42 @@ export class ChartPane {
       from: Math.max(-2, fromIdx - 1),
       to: toIdx + 2,
     });
+  }
+
+  // Centre the view on a UTC time, keeping the current zoom (bars on screen).
+  goToTime(utcSec) {
+    const l = this.logicalOf(utcSec);
+    if (l == null) return;
+    const ts = this.chart.timeScale();
+    const r = ts.getVisibleLogicalRange();
+    const half = r ? Math.max(5, (r.to - r.from) / 2) : 60;
+    ts.setVisibleLogicalRange({ from: l - half, to: l + half });
+  }
+
+  // Extended-hours price (pre/post market) for this pane's symbol, shown as a tag on the price scale.
+  setExtended(quote) {
+    const ok = quote && quote.prePrice != null && quote.price != null && quote.prePrice !== quote.price;
+    this.extQuote = ok ? { symbol: this.cfg.symbol, price: quote.prePrice, label: quote.preSession === "post" ? "Post" : "Pre" } : null;
+    this.tickExtended();
+  }
+
+  tickExtended() {
+    if (!this.extEl) return;
+    const q = this.extQuote;
+    if (!q || !this.main || q.symbol !== this.cfg.symbol || this.replay) return this.extEl.classList.add("hidden");
+    let y = this.main.priceToCoordinate(q.price);
+    const lastClose = this.shown.at(-1)?.close;
+    const yLast = lastClose != null ? this.main.priceToCoordinate(lastClose) : null;
+    if (y == null || y < 0 || y > this.chart.panes()[0].getHeight() - 10) return this.extEl.classList.add("hidden");
+    // Keep the two tags apart: push the extended tag away from the regular last-price tag.
+    const H = 16;
+    if (yLast != null && Math.abs(y - yLast) < H) y = y < yLast ? yLast - H : yLast + H;
+    const L = this.look();
+    this.extEl.textContent = `${q.label} ${this.formatPrice(q.price)}`;
+    this.extEl.style.top = `${y - H / 2}px`;
+    this.extEl.style.width = `${this.chart.priceScale("right").width()}px`;
+    this.extEl.style.background = L.ext || "#9c27b0";
+    this.extEl.classList.remove("hidden");
   }
 
   updatePricePlus(e) {
