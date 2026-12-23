@@ -1114,10 +1114,10 @@ test("pivot points high low: a bar is a pivot once the bars either side are lowe
   const b = hand([5, 6, 9, 7, 6, 6, 8, 10, 10, 7, 7], [4, 5, 8, 6, 5, 5, 7, 9, 3, 6, 6]);
   const got = compute("pivotshl", b, { left: 2, right: 2 }).markers.map((m) => [b.findIndex((x) => x.time === m.time), m.position, m.text]);
   assert.deepEqual(got, [
-    [2, "aboveBar", "9"],
-    [4, "belowBar", "5"], // bar 5 has the same low, but the earlier bar wins
-    [7, "aboveBar", "10"], // so does bar 8 with the same high
-    [8, "belowBar", "3"],
+    [2, "aboveBar", "9.00"],
+    [4, "belowBar", "5.00"], // bar 5 has the same low, but the earlier bar wins
+    [7, "aboveBar", "10.00"], // so does bar 8 with the same high
+    [8, "belowBar", "3.00"],
   ]);
   // On real data every marker is the extreme of its own window of left + right + 1 bars.
   const m = compute("pivotshl", bars).markers;
@@ -1126,8 +1126,21 @@ test("pivot points high low: a bar is a pivot once the bars either side are lowe
     const c = bars.findIndex((x) => x.time === k.time),
       w = bars.slice(c - 10, c + 11);
     assert.ok(c >= 10 && c + 10 < N, "pivots need ten bars on each side");
-    if (k.position === "aboveBar") assert.equal(Math.max(...w.map((x) => x.high)), Number(k.text));
-    else assert.equal(Math.min(...w.map((x) => x.low)), Number(k.text));
+    const shown = Number(k.text);
+    if (k.position === "aboveBar") assert.equal(Number(Math.max(...w.map((x) => x.high)).toFixed(2)), shown);
+    else assert.equal(Number(Math.min(...w.map((x) => x.low)).toFixed(2)), shown);
+  }
+});
+
+test("pivot points high low labels show at most two decimal places", () => {
+  const noisy = hand(
+    [8, 8, 9.20001220703125, 7, 6, 7, 8],
+    [7, 7, 8, 7, 6.55999755859375, 7, 8],
+  );
+  const labels = compute("pivotshl", noisy, { left: 2, right: 2 }).markers.map((m) => m.text);
+  assert.deepEqual(labels, ["9.20", "6.56"]);
+  for (const text of compute("pivotshl", bars).markers.map((m) => m.text)) {
+    assert.match(text, /^-?\d+(\.\d{1,2})?$/, text);
   }
 });
 
