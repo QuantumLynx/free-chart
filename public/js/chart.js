@@ -1586,7 +1586,7 @@ export class ChartPane {
       exchange(this.cfg.symbol),
     )
       ? 3000
-      : 10000;
+      : 5000;
     const tick = async () => {
       try {
         const r = await api.candles(this.cfg.symbol, this.cfg.tf, 5);
