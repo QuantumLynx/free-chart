@@ -16,7 +16,7 @@ import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
 import { TOOL_BY_ID } from "./drawings.js";
-import { moveSymbol, shownLists, sortSymbols, SORTS } from "./watchlist.js";
+import { moveSymbol, shownLists, sortSectionedSymbols, SORTS } from "./watchlist.js";
 import { syncBrackets } from "./paper.js";
 import { initPortfolioUI } from "./portfolio.js";
 import { initAlgoUI } from "./algo.js";
@@ -915,15 +915,16 @@ export function initPanels(app) {
         const lc = listFlags[l];
         const symCount = lists[l].filter((s) => !isSection(s)).length;
         const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span style="color:${esc(lc)};margin-right:5px">⚑</span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
-        let itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
-        if (own) {
-          let skip = false;
-          itemsForList = itemsForList.filter((s) => {
-            if (isSection(s)) { skip = !!collapsed[`${l}:${s}`]; return true; }
-            return !skip;
-          });
-        }
-        const body = sortSymbols(itemsForList, by, { ...quotes, ...Object.fromEntries(itemsForList.filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
+        const liveQuotes = {
+          ...quotes,
+          ...Object.fromEntries(
+            lists[l]
+              .filter((s) => !isSection(s) && app.prices[s] != null)
+              .map((s) => [s, { ...quotes[s], price: app.prices[s] }]),
+          ),
+        };
+        const ordered = sortSectionedSymbols(lists[l], by, liveQuotes, ticker, collapsed, l);
+        const body = ordered.map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
         return `<div class="wl-list" data-list="${esc(l)}">${head}${body}</div>`;
       })
       .join("");

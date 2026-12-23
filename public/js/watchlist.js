@@ -49,3 +49,33 @@ export function sortSymbols(list, by, quotes, name = (s) => s) {
   const v = (s) => quotes[s]?.[key];
   return [...list].sort((a, b) => (v(a) == null) - (v(b) == null) || sign * ((v(a) ?? 0) - (v(b) ?? 0)));
 }
+
+// Section-aware watchlist ordering: keeps `###Section` headers in place, respects collapsed
+// sections, and sorts symbols within each section without mutating the saved list.
+export function sortSectionedSymbols(list, by, quotes, name = (s) => s, collapsed = {}, listName = "") {
+  const isSec = (s) => String(s).startsWith("###");
+  const out = [];
+  let curSec = null;
+  let bucket = [];
+  const flush = () => {
+    if (curSec != null) {
+      out.push(curSec);
+      if (collapsed[`${listName}:${curSec}`]) {
+        bucket = [];
+        return;
+      }
+    }
+    if (bucket.length) out.push(...sortSymbols(bucket, by, quotes, name));
+    bucket = [];
+  };
+  for (const item of list) {
+    if (isSec(item)) {
+      flush();
+      curSec = item;
+    } else {
+      bucket.push(item);
+    }
+  }
+  flush();
+  return out;
+}
