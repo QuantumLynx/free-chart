@@ -368,6 +368,12 @@ test("coins only Kraken or Coinbase list (SHX, VERONA) resolve and search as cry
   }
 });
 
+test("candle cache stays short enough for the live chart poll", () => {
+  assert.equal(P.ttlFor("1m"), 4000);
+  assert.equal(P.ttlFor("1h"), 15000);
+  assert.equal(P.ttlFor("1D"), 15000);
+});
+
 test("Yahoo trading periods mark pre-market, the regular session, after hours, and closed", () => {
   const period = {
     pre: { start: 100, end: 200 },

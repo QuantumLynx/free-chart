@@ -2859,13 +2859,14 @@ export function initPanels(app) {
     if (bottomTab === "paper" && !bottomEl.classList.contains("collapsed")) renderPaper();
   };
 
-  async function renderSnapshot() {
+  async function renderSnapshot(quiet = false) {
     const sym = app.active?.cfg.symbol;
     if (!sym) {
       sideLower.innerHTML = '<div class="pad hint-text">Open a chart to see its snapshot.</div>';
       return;
     }
-    sideLower.innerHTML = `<div class="pad hint-text">Loading snapshot for ${esc(ticker(sym))}…</div>`;
+    if (!quiet || !sideLower.querySelector(".snap-card"))
+      sideLower.innerHTML = `<div class="pad hint-text">Loading snapshot for ${esc(ticker(sym))}…</div>`;
     try {
       const s = await api.get(`/api/snapshot?symbol=${encodeURIComponent(sym)}`);
       if (sideLowerTab !== "snapshot" || app.active?.cfg.symbol !== sym) return;
@@ -3042,10 +3043,16 @@ export function initPanels(app) {
       const moreBtn = $("#snapMoreFin");
       if (moreBtn) moreBtn.onclick = () => showBottom("financials");
     } catch (e) {
-      if (sideLowerTab === "snapshot")
-        sideLower.innerHTML = `<div class="pad hint-text">${esc(e.message)}</div>`;
+      if (sideLowerTab !== "snapshot") return;
+      if (quiet && sideLower.querySelector(".snap-card")) return;
+      sideLower.innerHTML = `<div class="pad hint-text">${esc(e.message)}</div>`;
     }
   }
+  setInterval(() => {
+    if (sideLowerTab !== "snapshot") return;
+    if (sideEl?.classList.contains("hidden")) return;
+    renderSnapshot(true);
+  }, 15000);
 
   // ---------- hooks for the app ----------
   P.showBottom = showBottom;
