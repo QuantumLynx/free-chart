@@ -473,14 +473,52 @@ class App {
         (t, i) =>
           `${i === 1 ? "<hr>" : ""}<button data-tool="${t.id}" title="${t.label}"><svg viewBox="0 0 24 24">${t.icon}</svg></button>`,
       ).join("") +
+      '<hr>' +
+      '<button data-toggle="magnet" title="Magnet mode (snap to OHLC)"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h3M15 8h3"/></svg></button>' +
+      '<button data-toggle="keep" title="Keep drawing (stay in drawing mode)"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+      '<button data-toggle="lock" title="Lock all drawings"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>' +
+      '<button data-toggle="hide" title="Hide all drawings"><svg viewBox="0 0 24 24"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/></svg></button>' +
       '<hr><button data-act="alert" title="Create alert (selected line, SMA, or EMA)"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
       '<button data-act="clear" title="Remove all drawings on this symbol"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
+    const syncDrawToggles = () => {
+      bar.querySelector('[data-toggle="magnet"]')?.classList.toggle("active", !!this.settings.magnetMode);
+      bar.querySelector('[data-toggle="keep"]')?.classList.toggle("active", !!this.settings.stayInDrawMode);
+      bar.querySelector('[data-toggle="lock"]')?.classList.toggle("active", !!this.settings.lockDrawings);
+      bar.querySelector('[data-toggle="hide"]')?.classList.toggle("active", !!this.settings.hideDrawings);
+      for (const p of this.panes || []) {
+        if (p.drawings) {
+          p.drawings.hiddenAll = !!this.settings.hideDrawings;
+          p.drawings.update();
+        }
+      }
+    };
+    this.syncDrawToggles = syncDrawToggles;
     bar.onclick = (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.tool)
         this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
+      if (b.dataset.toggle === "magnet") {
+        this.settings.magnetMode = !this.settings.magnetMode;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "keep") {
+        this.settings.stayInDrawMode = !this.settings.stayInDrawMode;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "lock") {
+        this.settings.lockDrawings = !this.settings.lockDrawings;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "hide") {
+        this.settings.hideDrawings = !this.settings.hideDrawings;
+        syncDrawToggles();
+        this.persist();
+      }
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
       if (b.dataset.act === "delete" && !this.active.deleteSelectedDrawing())
         this.toast("Click a drawing first to select it.");
@@ -490,6 +528,7 @@ class App {
       )
         this.active.clearDrawings();
     };
+    syncDrawToggles();
     this.setTool("cursor");
   }
 

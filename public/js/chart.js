@@ -1445,7 +1445,7 @@ export class ChartPane {
         if (pr != null) price = c.axis === "h" ? anchor.price : pr;
       }
     }
-    if ((mods.ctrlKey || mods.metaKey) && this.shown.length) {
+    if ((mods.ctrlKey || mods.metaKey || this.app.settings.magnetMode) && this.shown.length) {
       const l = this.logicalOf(time);
       const bar = this.shown[Math.max(0, Math.min(this.shown.length - 1, Math.round(l)))];
       time = bar.time;
@@ -1457,6 +1457,7 @@ export class ChartPane {
   // Cursor tool: drag a drawing to move it, or drag one of its points to resize it.
   startDrag(e) {
     if (this.app.tool !== "cursor" || e.button !== 0) return;
+    if (this.app.settings.lockDrawings || this.app.settings.hideDrawings) return;
     const r = this.chartEl.getBoundingClientRect();
     const x0 = e.clientX - r.left,
       y0 = e.clientY - r.top;
