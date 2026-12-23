@@ -7,9 +7,47 @@ const theme = { up: '#089981', down: '#f23645', bg: '#131722' };
 
 test('no settings follows the theme', () => {
   assert.deepEqual(chartLook(undefined, theme), {
-    up: '#089981', down: '#f23645', bg: '#131722',
-    vertGrid: true, horzGrid: true, borders: false, wicks: true, priceLine: true, countdown: true,
+    up: '#089981', down: '#f23645', body: true, colorBasedOnPrevClose: false, bg: '#131722',
+    vertGrid: true, horzGrid: true, borders: false, borderUp: '#089981', borderDown: '#f23645',
+    wicks: true, wickUp: '#089981', wickDown: '#f23645',
+    precision: 'default', timezone: 'local', priceLine: true, countdown: true,
+    statusTitle: true, statusTitleMode: 'ticker', statusOhlc: true, statusBarChange: true,
+    statusVolume: false, statusLastDayChange: false,
+    statusIndTitles: true, statusIndInputs: true, statusIndValues: true,
+    statusBg: false, statusBgOpacity: 50,
   });
+});
+
+test('symbol and status line settings apply cleanly and clamp bad values', () => {
+  const l = chartLook({
+    body: false, colorBasedOnPrevClose: true,
+    borderUp: '#112233', borderDown: '#445566',
+    wickUp: '#778899', wickDown: '#aabbcc',
+    precision: '4', timezone: 'Asia/Jerusalem',
+    statusTitle: false, statusTitleMode: 'full', statusOhlc: false, statusBarChange: false,
+    statusVolume: true, statusLastDayChange: true,
+    statusIndTitles: false, statusIndInputs: false, statusIndValues: false,
+    statusBg: true, statusBgOpacity: 150,
+  }, theme);
+  assert.equal(l.body, false);
+  assert.equal(l.colorBasedOnPrevClose, true);
+  assert.equal(l.borderUp, '#112233');
+  assert.equal(l.borderDown, '#445566');
+  assert.equal(l.wickUp, '#778899');
+  assert.equal(l.wickDown, '#aabbcc');
+  assert.equal(l.precision, '4');
+  assert.equal(l.timezone, 'Asia/Jerusalem');
+  assert.equal(l.statusTitle, false);
+  assert.equal(l.statusTitleMode, 'full');
+  assert.equal(l.statusOhlc, false);
+  assert.equal(l.statusBarChange, false);
+  assert.equal(l.statusVolume, true);
+  assert.equal(l.statusLastDayChange, true);
+  assert.equal(l.statusIndTitles, false);
+  assert.equal(l.statusIndInputs, false);
+  assert.equal(l.statusIndValues, false);
+  assert.equal(l.statusBg, true);
+  assert.equal(l.statusBgOpacity, 100);
 });
 
 test('custom colours, grid and toggles apply', () => {

@@ -238,6 +238,39 @@ export class ChartPane {
     };
     this.chartEl.addEventListener("mousedown", (e) => this.startDrag(e), true);
     this.chartEl.addEventListener("contextmenu", (e) => this.showContextMenu(e));
+    this.chartEl.addEventListener("dblclick", (e) => {
+      if (this.app.tool !== "cursor") return;
+      if (e.target.closest(".legend, .pane-msg, .replay-bar, .price-plus")) return;
+      const rect = this.chartEl.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const scaleW = this.chart.priceScale("right")?.width?.() || 60;
+      if (x >= rect.width - scaleW || y >= rect.height - 28) return;
+      this.app.setActive(this);
+      // Detect if user double-clicked on a sub-pane (e.g., Volume indicator pane)
+      const panes = this.chart.panes?.() || [];
+      if (panes.length > 1) {
+        let accH = 0;
+        let hitPane = 0;
+        for (let pi = 0; pi < panes.length; pi++) {
+          const ph = panes[pi].getHeight?.() || 0;
+          if (y >= accH && y < accH + ph) { hitPane = pi; break; }
+          accH += ph;
+        }
+        if (hitPane > 0 && this.paneOf) {
+          const hitUid = Object.keys(this.paneOf).find((uid) => this.paneOf[uid] === hitPane);
+          const hitInd = hitUid && this.cfg.indicators.find((i) => i.uid === hitUid);
+          if (hitInd) return this.app.openIndicatorSettings(this, hitInd, "style");
+        }
+      }
+      // If built-in volume histogram is shown at the bottom 18% of pane 0, open Volume settings
+      const mainH = panes[0]?.getHeight?.() || rect.height;
+      if (this.volume && y >= mainH * 0.82 && y < mainH) {
+        const volInd = this.cfg.indicators.find((i) => i.id === "volume");
+        if (volInd) return this.app.openIndicatorSettings(this, volInd, "style");
+      }
+      this.app.openSettings("symbol");
+    });
     this.drawings = new DrawingLayer(this);
     this.makeMainSeries();
   }
@@ -302,24 +335,25 @@ export class ChartPane {
       this.main = this.chart.addSeries(LW.CandlestickSeries, {
         ...common,
         upColor: "rgba(0,0,0,0)",
-        downColor: down,
-        borderUpColor: up,
-        borderDownColor: down,
-        wickUpColor: up,
-        wickDownColor: down,
+        downColor: L.body ? down : "rgba(0,0,0,0)",
+        borderUpColor: L.borderUp,
+        borderDownColor: L.borderDown,
+        wickUpColor: L.wickUp,
+        wickDownColor: L.wickDown,
         borderVisible: true,
+        wickVisible: L.wicks,
       });
     else
       this.main = this.chart.addSeries(LW.CandlestickSeries, {
         ...common,
-        upColor: up,
-        downColor: down,
+        upColor: L.body ? up : "rgba(0,0,0,0)",
+        downColor: L.body ? down : "rgba(0,0,0,0)",
         borderVisible: L.borders,
-        borderUpColor: up,
-        borderDownColor: down,
+        borderUpColor: L.borderUp,
+        borderDownColor: L.borderDown,
         wickVisible: L.wicks,
-        wickUpColor: up,
-        wickDownColor: down,
+        wickUpColor: L.wickUp,
+        wickDownColor: L.wickDown,
       });
     this.main.attachPrimitive(this.drawings);
     this.markers = LW.createSeriesMarkers(this.main, []);
@@ -342,9 +376,18 @@ export class ChartPane {
 
   // ---------- time helpers (drawings, legend, markers all go through these) ----------
   get shift() {
-    return isIntraday(this.cfg.tf) && !this.app.settings.utc
-      ? -new Date().getTimezoneOffset() * 60
-      : 0;
+    if (!isIntraday(this.cfg.tf)) return 0;
+    const tz = this.look().timezone;
+    if (tz === "UTC" || (tz === "local" && this.app.settings.utc)) return 0;
+    if (tz === "local") return -new Date().getTimezoneOffset() * 60;
+    try {
+      const now = new Date();
+      const utc = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }));
+      const zoned = new Date(now.toLocaleString("en-US", { timeZone: tz }));
+      return Math.round((zoned - utc) / 1000);
+    } catch {
+      return -new Date().getTimezoneOffset() * 60;
+    }
   }
   get step() {
     return this.times.length > 1
@@ -519,7 +562,7 @@ export class ChartPane {
       hasPrice
         ? `<button data-act="alert">Add alert on ${esc(symName)} at ${esc(pStr)}</button>${indBtns}<div class="ctx-sep"></div><button data-act="hline">Draw horizontal line at ${esc(pStr)}</button><div class="ctx-sep"></div>`
         : ""
-    }<button data-act="reset">Reset chart</button><button data-act="fit">Fit all bars</button>`;
+    }<button data-act="reset">Reset chart</button><button data-act="fit">Fit all bars</button><div class="ctx-sep"></div><button data-act="settings">Settings…</button>`;
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     if (r.right > window.innerWidth) menu.style.left = `${Math.max(4, x - r.width)}px`;
@@ -600,6 +643,9 @@ export class ChartPane {
       } else if (act === "fit") {
         this.chart.priceScale("right").applyOptions({ autoScale: true });
         this.chart.timeScale().fitContent();
+      } else if (act === "settings") {
+        this.app.setActive(this);
+        this.app.openSettings("symbol");
       }
     };
   }
@@ -688,7 +734,7 @@ export class ChartPane {
     }
   }
 
-  pointFor(b) {
+  pointFor(b, prev = null) {
     const time = this.toChart(b.time);
     switch (this.mainType) {
       case "line":
@@ -707,7 +753,30 @@ export class ChartPane {
         };
       default: {
         const c = this.barColorAt?.get(b.time);
-        return { time, open: b.open, high: b.high, low: b.low, close: b.close, ...(c ? (this.mainType === "bars" ? { color: c } : { color: c, borderColor: c, wickColor: c }) : {}) };
+        if (c) {
+          return { time, open: b.open, high: b.high, low: b.low, close: b.close, ...(this.mainType === "bars" ? { color: c } : { color: c, borderColor: c, wickColor: c }) };
+        }
+        if (this.lookNow?.colorBasedOnPrevClose && prev) {
+          const isUp = b.close >= prev.close;
+          const L = this.lookNow;
+          if (this.mainType === "bars") {
+            return { time, open: b.open, high: b.high, low: b.low, close: b.close, color: isUp ? L.up : L.down };
+          }
+          const bodyCol = this.mainType === "hollow"
+            ? (isUp ? "rgba(0,0,0,0)" : (L.body ? L.down : "rgba(0,0,0,0)"))
+            : (L.body ? (isUp ? L.up : L.down) : "rgba(0,0,0,0)");
+          return {
+            time,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+            color: bodyCol,
+            borderColor: isUp ? L.borderUp : L.borderDown,
+            wickColor: isUp ? L.wickUp : L.wickDown,
+          };
+        }
+        return { time, open: b.open, high: b.high, low: b.low, close: b.close };
       }
     }
   }
@@ -735,7 +804,8 @@ export class ChartPane {
     this.shown = this.visibleBars();
     this.times = this.shown.map((b) => this.toChart(b.time));
     const last = this.shown.at(-1)?.close || 1;
-    const precision = last >= 100 ? 2 : last >= 1 ? 4 : last >= 0.01 ? 6 : 8;
+    const autoPrec = last >= 100 ? 2 : last >= 1 ? 4 : last >= 0.01 ? 6 : 8;
+    const precision = this.lookNow.precision !== "default" ? Number(this.lookNow.precision) : autoPrec;
     this.main.applyOptions({
       priceFormat: { type: "price", precision, minMove: 1 / 10 ** precision },
     });
@@ -746,7 +816,7 @@ export class ChartPane {
           price: this.shown[Math.max(0, this.shown.length - 150)].close,
         },
       });
-    this.main.setData(this.shown.map((b) => this.pointFor(b)));
+    this.main.setData(this.shown.map((b, idx) => this.pointFor(b, idx > 0 ? this.shown[idx - 1] : null)));
     this.volume?.setData(this.shown.map((b) => this.volPoint(b)));
     this.chart.applyOptions({
       timeScale: {
@@ -996,17 +1066,24 @@ export class ChartPane {
       const parentPane = src.startsWith("ind:") ? paneOf[src.split(":")[1]] : undefined;
       const pane = parentPane !== undefined ? parentPane : def.overlay ? 0 : ++paneIdx;
       paneOf[ind.uid] = pane;
+      this.paneOf = paneOf;
       const showPriceLabel =
         ind.priceLabel !== undefined ? Boolean(ind.priceLabel) : (pane > 0 || ind.id === "sma");
       const short = /\(([^)]+)\)$/.exec(def.name)?.[1].split(" / ")[0] || def.name;
       const lenParam = ind.params?.length ?? def.inputs?.find((x) => x.key === "length")?.default;
       const singleTitle = lenParam != null ? `${short} ${lenParam}` : short;
+      const st = ind.style || {};
       const list = [];
       for (const out of outs) {
-        const color = ind.colors?.[out.key] || out.color;
+        if (ind.id === "volume" && out.key === "value" && st.showVolume === false) continue;
+        if (ind.id === "volume" && out.key === "ma" && st.showMA === false) continue;
+        const color = (ind.id === "volume" && out.key === "ma" && st.maColor) || ind.colors?.[out.key] || out.color;
+        const volPrec = ind.id === "volume" && st.precision && st.precision !== "default"
+          ? { priceFormat: { type: "price", precision: Number(st.precision), minMove: 1 / 10 ** Number(st.precision) } }
+          : (def.volumeFormat ? { priceFormat: { type: "volume" } } : {});
         const opts = {
           ...(def.noAutoscale ? { autoscaleInfoProvider: () => null } : {}),
-          ...(def.volumeFormat ? { priceFormat: { type: "volume" } } : {}),
+          ...volPrec,
           color,
           priceLineVisible: false,
           lastValueVisible: showPriceLabel,
@@ -1017,7 +1094,13 @@ export class ChartPane {
           ? this.chart.addSeries(LW.HistogramSeries, opts, pane)
           : this.chart.addSeries(LW.LineSeries, { ...opts, lineWidth: out.lineWidth || 1, ...(out.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}) }, pane);
         const vals = res[out.key];
-        s.setData(out.kind === "histogram" ? histData(vals, res.colors, timeAt, n) : lineData(vals, res.breaks, timeAt, n));
+        let barColors = res.colors;
+        if (ind.id === "volume" && out.kind === "histogram" && (st.upColor || st.downColor)) {
+          const upC = (st.upColor || "#26a69a") + "99";
+          const dnC = (st.downColor || "#ef5350") + "99";
+          barColors = this.shown.map((b) => (b.close >= b.open ? upC : dnC));
+        }
+        s.setData(out.kind === "histogram" ? histData(vals, barColors, timeAt, n) : lineData(vals, res.breaks, timeAt, n));
         list.push(s);
       }
       if (def.fill && Array.isArray(res[def.fill.a]) && Array.isArray(res[def.fill.b])) {
@@ -1092,19 +1175,39 @@ export class ChartPane {
   }
 
   updateLegend(index = null) {
+    const L = this.lookNow || this.look();
     const n = this.shown.length;
     const i = index ?? n - 1;
     const b = this.shown[i],
       prev = this.shown[i - 1];
     const chg = b && prev ? ((b.close - prev.close) / prev.close) * 100 : null;
     const cls = chg == null ? "" : chg >= 0 ? "up" : "down";
+    const lastBar = this.shown[n - 1], prevLast = this.shown[n - 2];
+    const lastDayChg = lastBar && prevLast ? ((lastBar.close - prevLast.close) / prevLast.close) * 100 : null;
     const fm = this.app.feedMeta?.[this.cfg.symbol];
     const srcLabel = fm?.source || this.provider || exchange(this.cfg.symbol);
     const modeLabel = fm?.mode || "REST";
-    const name = `${ticker(this.cfg.symbol)} · ${this.cfg.tf}`;
-    let html = `<div class="row"><span class="title" data-act="symbol">${esc(name)}</span><span class="feed-badge ${modeLabel === "WS" ? "ws" : "rest"}" title="Quote feed: ${esc(srcLabel)} (${esc(modeLabel)})"><span class="feed-dot"></span>${esc(srcLabel)} · ${esc(modeLabel)}</span>`;
-    if (b)
-      html += `<span class="ohlc ${cls}"><span><b>O</b>${fmtPrice(b.open)}</span><span><b>H</b>${fmtPrice(b.high)}</span><span><b>L</b>${fmtPrice(b.low)}</span><span><b>C</b>${fmtPrice(b.close)}</span><span>${fmtPct(chg)}</span></span>`;
+    const symTitle = L.statusTitleMode === "full" ? this.cfg.symbol : ticker(this.cfg.symbol);
+    const name = `${symTitle} · ${this.cfg.tf}`;
+    const fmtVol = (v) => !Number.isFinite(v) ? "—" : v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : String(Math.round(v));
+    let html = `<div class="row">`;
+    if (L.statusTitle) {
+      html += `<span class="title" data-act="symbol">${esc(name)}</span><span class="feed-badge ${modeLabel === "WS" ? "ws" : "rest"}" title="Quote feed: ${esc(srcLabel)} (${esc(modeLabel)})"><span class="feed-dot"></span>${esc(srcLabel)} · ${esc(modeLabel)}</span>`;
+    }
+    if (b && (L.statusOhlc || L.statusBarChange)) {
+      html += `<span class="ohlc ${cls}">`;
+      if (L.statusOhlc)
+        html += `<span><b>O</b>${fmtPrice(b.open)}</span><span><b>H</b>${fmtPrice(b.high)}</span><span><b>L</b>${fmtPrice(b.low)}</span><span><b>C</b>${fmtPrice(b.close)}</span>`;
+      if (L.statusBarChange)
+        html += `<span>${fmtPct(chg)}</span>`;
+      html += `</span>`;
+    }
+    if (b && L.statusVolume && Number.isFinite(b.volume)) {
+      html += `<span class="ohlc"><span><b>Vol</b>${esc(fmtVol(b.volume))}</span></span>`;
+    }
+    if (L.statusLastDayChange && lastDayChg != null) {
+      html += `<span class="ohlc ${lastDayChg >= 0 ? "up" : "down"}"><span><b>Last</b>${fmtPct(lastDayChg)}</span></span>`;
+    }
     const nInd = this.cfg.indicators.length;
     html += "</div>";
     html += `<div class="row">`;
@@ -1118,26 +1221,50 @@ export class ChartPane {
       const def = BY_ID[ind.id];
       if (!def) continue;
       const res = this.indResults[ind.uid] || {};
-      const params = this.indicatorParamsLabel(ind);
-      const vals = res.error
-        ? `<span class="down">${esc(res.error)}</span>`
-        : res.pending
-          ? '<span class="muted">loading…</span>'
-          : def.outputs
-            .map((o) => {
-              const v = res[o.key]?.[i];
-              return Number.isFinite(v)
-                ? `<span style="color:${safeColor(ind.colors?.[o.key] || o.color, "inherit")}">${fmtPrice(v)}</span>`
-                : "";
-            })
-            .join(" ");
+      const showIndInputs = L.statusIndInputs && ind.style?.inputsInStatusLine !== false;
+      const showIndVals = L.statusIndValues && ind.style?.valuesInStatusLine !== false;
+      const params = showIndInputs ? this.indicatorParamsLabel(ind) : "";
+      const vals = !showIndVals
+        ? ""
+        : res.error
+          ? `<span class="down">${esc(res.error)}</span>`
+          : res.pending
+            ? '<span class="muted">loading…</span>'
+            : def.outputs
+              .map((o) => {
+                const v = res[o.key]?.[i];
+                return Number.isFinite(v)
+                  ? `<span style="color:${safeColor((ind.id === "volume" && o.key === "ma" && ind.style?.maColor) || ind.colors?.[o.key] || o.color, "inherit")}">${fmtPrice(v)}</span>`
+                  : "";
+              })
+              .join(" ");
       const short =
         /\(([^)]+)\)$/.exec(def.name)?.[1].split(" / ")[0] || def.name;
-      html += `<div class="row ind" data-uid="${esc(ind.uid)}" style="${ind.hidden ? "opacity:.45" : ""}"><span class="name">${esc(short)} ${esc(params)}</span><span class="vals">${vals}</span><span class="acts"><button data-act="settings" title="Settings">${ICON.gear}</button><button data-act="hide" title="Show/hide">${ICON.eye}</button><button data-act="remove" title="Remove">${ICON.x}</button></span></div>`;
+      const titleHtml = L.statusIndTitles
+        ? `<span class="name">${esc(short)}${params ? ` ${esc(params)}` : ""}</span>`
+        : "";
+      if (!titleHtml && !vals) continue;
+      html += `<div class="row ind" data-uid="${esc(ind.uid)}" style="${ind.hidden ? "opacity:.45" : ""}">${titleHtml}<span class="vals">${vals}</span><span class="acts"><button data-act="settings" title="Settings">${ICON.gear}</button><button data-act="hide" title="Show/hide">${ICON.eye}</button><button data-act="remove" title="Remove">${ICON.x}</button></span></div>`;
     }
     for (const note of this.notes || [])
       html += `<div class="row note">${esc(note)}</div>`;
+    if (L.statusBg) {
+      const alpha = (L.statusBgOpacity / 100) * 0.85;
+      this.legendEl.style.background = `rgba(19, 23, 34, ${alpha.toFixed(2)})`;
+      this.legendEl.style.padding = "6px 8px";
+      this.legendEl.style.borderRadius = "6px";
+    } else {
+      this.legendEl.style.background = "";
+      this.legendEl.style.padding = "";
+      this.legendEl.style.borderRadius = "";
+    }
     this.legendEl.innerHTML = html;
+    this.legendEl.ondblclick = (e) => {
+      const row = e.target.closest("[data-uid]");
+      if (!row || e.target.closest("button")) return;
+      const ind = this.cfg.indicators.find((x) => x.uid === row.dataset.uid);
+      if (ind) this.app.openIndicatorSettings(this, ind, "style");
+    };
     this.legendEl.onclick = (e) => {
       const btn = e.target.closest("[data-act]");
       if (!btn) return;

@@ -597,7 +597,8 @@ class App {
     this.toast("Click the bar to anchor it to.");
   }
 
-  openIndicatorSettings(pane, ind) {
+  openIndicatorSettings(pane, ind, initialTab = "style") {
+    if (ind.id === "volume") return this.openVolumeSettings(pane, ind, initialTab);
     const def = BY_ID[ind.id];
     const fields = (def.inputs || [])
       .map((i) => {
@@ -673,50 +674,285 @@ class App {
     };
   }
 
-  openSettings() {
+  openVolumeSettings(pane, ind, initialTab = "style") {
+    const def = BY_ID[ind.id];
+    const st = ind.style || {};
+    const upCol = st.upColor || "#26a69a";
+    const downCol = st.downColor || "#ef5350";
+    const maCol = st.maColor || ind.colors?.ma || "#f59e0b";
+    const showVol = st.showVolume !== false;
+    const showMA = st.showMA !== false && ind.params?.showMA !== "No";
+    const showPriceLabel = ind.priceLabel !== undefined ? Boolean(ind.priceLabel) : true;
+    const showVals = st.valuesInStatusLine !== false;
+    const showInputs = st.inputsInStatusLine !== false;
+    const prec = st.precision || "default";
+    const vis = ind.visibility || { minutes: true, hours: true, days: true, weeks: true, months: true };
+    const precOptions = [
+      ["default", "Default"],
+      ["0", "0"],
+      ["1", "1"],
+      ["2", "2"],
+      ["3", "3"],
+      ["4", "4"],
+      ["5", "5"],
+      ["6", "6"],
+      ["7", "7"],
+      ["8", "8"],
+    ];
+    const fields = (def.inputs || [])
+      .map((i) => {
+        const v = ind.params?.[i.key] ?? i.default;
+        if (i.type === "select")
+          return `<label class="field">${esc(i.label)}<select data-k="${i.key}">${i.options.map((s) => `<option ${s === v ? "selected" : ""}>${s}</option>`).join("")}</select></label>`;
+        return `<label class="field">${esc(i.label)}<input data-k="${i.key}" data-type="${i.type}" type="number" step="${i.type === "int" ? 1 : "any"}" value="${v}"></label>`;
+      })
+      .join("");
+    const card = this.modal(
+      "Vol",
+      `<div class="tv-top-tabs">
+        <button class="tv-top-tab ${initialTab === "inputs" ? "on" : ""}" data-vtab="inputs">Inputs</button>
+        <button class="tv-top-tab ${initialTab === "style" ? "on" : ""}" data-vtab="style">Style</button>
+        <button class="tv-top-tab ${initialTab === "vis" ? "on" : ""}" data-vtab="vis">Visibility</button>
+      </div>
+      <div class="set-pane ${initialTab === "inputs" ? "" : "hidden"}" data-vpane="inputs">
+        <div class="form-grid">
+          ${fields}
+        </div>
+      </div>
+      <div class="set-pane ${initialTab === "style" ? "" : "hidden"}" data-vpane="style">
+        <label class="tv-row"><input id="vShowVol" type="checkbox" ${showVol ? "checked" : ""}><span>Volume</span></label>
+        <div class="tv-row tv-row-colors tv-indent">
+          <span class="tv-sublabel">Growing</span>
+          <div class="tv-vol-pill"><input id="vUp" type="color" value="${upCol}"><span class="tv-vol-line" style="background:${upCol}"></span></div>
+        </div>
+        <div class="tv-row tv-row-colors tv-indent">
+          <span class="tv-sublabel">Falling</span>
+          <div class="tv-vol-pill"><input id="vDown" type="color" value="${downCol}"><span class="tv-vol-line" style="background:${downCol}"></span></div>
+        </div>
+        <div class="tv-row tv-row-colors" style="margin-top:6px">
+          <label class="tv-chk"><input id="vShowMA" type="checkbox" ${showMA ? "checked" : ""}><span>Volume MA</span></label>
+          <div class="tv-vol-pill"><input id="vMaCol" type="color" value="${maCol}"><span class="tv-vol-line" style="background:${maCol}"></span></div>
+        </div>
+        <div class="tv-sec-title" style="margin-top:16px">OUTPUT VALUES</div>
+        <div class="tv-row tv-row-select">
+          <span>Precision</span>
+          <select id="vPrec">${precOptions.map(([v, t]) => `<option value="${v}" ${prec === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        </div>
+        <label class="tv-row"><input id="vPriceLabel" type="checkbox" ${showPriceLabel ? "checked" : ""}><span>Labels on price scale</span></label>
+        <label class="tv-row"><input id="vStatusVals" type="checkbox" ${showVals ? "checked" : ""}><span>Values in status line</span></label>
+        <div class="tv-sec-title" style="margin-top:16px">INPUT VALUES</div>
+        <label class="tv-row"><input id="vStatusInputs" type="checkbox" ${showInputs ? "checked" : ""}><span>Inputs in status line</span></label>
+      </div>
+      <div class="set-pane ${initialTab === "vis" ? "" : "hidden"}" data-vpane="vis">
+        <div class="tv-sec-title">TIMEFRAMES</div>
+        <label class="tv-row"><input id="vVisMin" type="checkbox" ${vis.minutes !== false ? "checked" : ""}><span>Minutes</span></label>
+        <label class="tv-row"><input id="vVisHr" type="checkbox" ${vis.hours !== false ? "checked" : ""}><span>Hours</span></label>
+        <label class="tv-row"><input id="vVisDay" type="checkbox" ${vis.days !== false ? "checked" : ""}><span>Days</span></label>
+        <label class="tv-row"><input id="vVisWk" type="checkbox" ${vis.weeks !== false ? "checked" : ""}><span>Weeks</span></label>
+        <label class="tv-row"><input id="vVisMo" type="checkbox" ${vis.months !== false ? "checked" : ""}><span>Months</span></label>
+      </div>`,
+      {
+        foot: '<button class="btn" data-reset style="margin-right:auto">Defaults</button><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>Ok</button>',
+      },
+    );
+    card.querySelectorAll("[data-vtab]").forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.vtab;
+        card.querySelectorAll("[data-vtab]").forEach((x) => x.classList.toggle("on", x.dataset.vtab === t));
+        card.querySelectorAll("[data-vpane]").forEach((x) => x.classList.toggle("hidden", x.dataset.vpane !== t));
+      };
+    });
+    for (const id of ["vUp", "vDown", "vMaCol"]) {
+      const inp = card.querySelector(`#${id}`);
+      inp?.addEventListener("input", () => {
+        const line = inp.parentElement?.querySelector(".tv-vol-line");
+        if (line) line.style.background = inp.value;
+      });
+    }
+    card.querySelector("[data-cancel]").onclick = () => this.closeModal();
+    card.querySelector("[data-reset]").onclick = () => {
+      ind.params = {};
+      ind.colors = {};
+      delete ind.style;
+      delete ind.visibility;
+      delete ind.priceLabel;
+      this.closeModal();
+      pane.render(false);
+      this.persist();
+    };
+    card.querySelector("[data-ok]").onclick = () => {
+      ind.params = {};
+      card.querySelectorAll("[data-k]").forEach((el) => {
+        ind.params[el.dataset.k] = el.dataset.type ? Number(el.value) : el.value;
+      });
+      const showMaChecked = card.querySelector("#vShowMA").checked;
+      ind.params.showMA = showMaChecked ? "Yes" : "No";
+      const upVal = card.querySelector("#vUp").value;
+      const dnVal = card.querySelector("#vDown").value;
+      const maVal = card.querySelector("#vMaCol").value;
+      ind.colors = { value: upVal, ma: maVal };
+      ind.style = {
+        showVolume: card.querySelector("#vShowVol").checked,
+        upColor: upVal,
+        downColor: dnVal,
+        showMA: showMaChecked,
+        maColor: maVal,
+        precision: card.querySelector("#vPrec").value,
+        valuesInStatusLine: card.querySelector("#vStatusVals").checked,
+        inputsInStatusLine: card.querySelector("#vStatusInputs").checked,
+      };
+      ind.visibility = {
+        minutes: card.querySelector("#vVisMin").checked,
+        hours: card.querySelector("#vVisHr").checked,
+        days: card.querySelector("#vVisDay").checked,
+        weeks: card.querySelector("#vVisWk").checked,
+        months: card.querySelector("#vVisMo").checked,
+      };
+      delete ind.tf;
+      ind.priceLabel = card.querySelector("#vPriceLabel").checked;
+      this.closeModal();
+      pane.render(false);
+      this.persist();
+    };
+  }
+
+  openSettings(initialTab = "symbol") {
     const s = this.settings;
     const look = { ...LOOK_DEFAULTS, ...s.look };
+    const upVal = look.up || "#089981";
+    const downVal = look.down || "#f23645";
+    const borderUpVal = look.borderUp || upVal;
+    const borderDownVal = look.borderDown || downVal;
+    const wickUpVal = look.wickUp || upVal;
+    const wickDownVal = look.wickDown || downVal;
+    const tzOptions = [
+      ["local", "My local time"],
+      ["UTC", "UTC"],
+      ["America/New_York", "(UTC-5) New York"],
+      ["America/Chicago", "(UTC-6) Chicago"],
+      ["America/Los_Angeles", "(UTC-8) Los Angeles"],
+      ["Europe/London", "(UTC+0) London"],
+      ["Europe/Berlin", "(UTC+1) Berlin"],
+      ["Asia/Jerusalem", "(UTC+2) Jerusalem"],
+      ["Asia/Dubai", "(UTC+4) Dubai"],
+      ["Asia/Kolkata", "(UTC+5:30) Kolkata"],
+      ["Asia/Singapore", "(UTC+8) Singapore"],
+      ["Asia/Tokyo", "(UTC+9) Tokyo"],
+      ["Australia/Sydney", "(UTC+10) Sydney"],
+    ];
+    const precOptions = [
+      ["default", "Default"],
+      ["0", "1"],
+      ["1", "1/10"],
+      ["2", "1/100"],
+      ["3", "1/1000"],
+      ["4", "1/10000"],
+      ["5", "1/100000"],
+      ["6", "1/1000000"],
+      ["7", "1/10000000"],
+      ["8", "1/100000000"],
+    ];
+    const curTz = look.timezone || (s.utc ? "UTC" : "local");
+    const tabBtn = (id, label, svg) =>
+      `<button class="tv-nav-item ${initialTab === id ? "on" : ""}" data-stab="${id}"><span class="tv-nav-ico">${svg}</span><span>${label}</span></button>`;
     const card = this.modal(
       "Settings",
-      `<div class="set-tabs">
-        <button class="set-tab on" data-stab="gen">General</button>
-        <button class="set-tab" data-stab="look">Chart look</button>
-        <button class="set-tab" data-stab="data">Data sources</button>
-      </div>
-      <div class="set-pane" data-spane="gen">
-        <div class="form-grid">
-          <label class="field">Bars to load per chart<input id="sBars" type="number" min="200" max="${MAX_BARS}" step="100" value="${s.bars}"></label>
-          <label class="field">Time axis<select id="sUtc"><option value="0" ${!s.utc ? "selected" : ""}>My local time</option><option value="1" ${s.utc ? "selected" : ""}>UTC</option></select></label>
-          <label class="field">After placing a drawing<select id="sStay"><option value="0" ${!s.stayInDrawMode ? "selected" : ""}>Back to cursor</option><option value="1" ${s.stayInDrawMode ? "selected" : ""}>Keep the tool</option></select></label>
-          <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
-          <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
+      `<div class="tv-set-wrap">
+        <nav class="tv-set-nav">
+          ${tabBtn("symbol", "Symbol", '<svg viewBox="0 0 24 24"><path d="M8 4v3m0 10v3M6 7h4v10H6zm10-3v5m0 6v5m-2-11h4v6h-4z"/></svg>')}
+          ${tabBtn("status", "Status line", '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h11M4 16h14M4 20h8"/></svg>')}
+          ${tabBtn("look", "Canvas", '<svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>')}
+          ${tabBtn("gen", "General", '<svg viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6"/></svg>')}
+          ${tabBtn("data", "Data sources", '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>')}
+        </nav>
+        <div class="tv-set-main">
+          <div class="set-pane ${initialTab === "symbol" ? "" : "hidden"}" data-spane="symbol">
+            <div class="tv-sec-title">CANDLES</div>
+            <label class="tv-row"><input id="lPrevClose" type="checkbox" ${look.colorBasedOnPrevClose ? "checked" : ""}><span>Color bars based on previous close</span></label>
+            <div class="tv-row tv-row-colors">
+              <label class="tv-chk"><input id="lBody" type="checkbox" ${look.body !== false ? "checked" : ""}><span>Body</span></label>
+              <div class="tv-swatches"><input id="lUp" type="color" value="${upVal}" title="Up body"><input id="lDown" type="color" value="${downVal}" title="Down body"></div>
+            </div>
+            <div class="tv-row tv-row-colors">
+              <label class="tv-chk"><input id="lBorders" type="checkbox" ${look.borders ? "checked" : ""}><span>Borders</span></label>
+              <div class="tv-swatches"><input id="lBorderUp" type="color" value="${borderUpVal}" title="Up border"><input id="lBorderDown" type="color" value="${borderDownVal}" title="Down border"></div>
+            </div>
+            <div class="tv-row tv-row-colors">
+              <label class="tv-chk"><input id="lWicks" type="checkbox" ${look.wicks !== false ? "checked" : ""}><span>Wick</span></label>
+              <div class="tv-swatches"><input id="lWickUp" type="color" value="${wickUpVal}" title="Up wick"><input id="lWickDown" type="color" value="${wickDownVal}" title="Down wick"></div>
+            </div>
+            <div class="tv-sec-title" style="margin-top:18px">DATA MODIFICATION</div>
+            <div class="tv-row tv-row-select">
+              <span>Precision</span>
+              <select id="lPrecision">${precOptions.map(([v, t]) => `<option value="${v}" ${(look.precision || "default") === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+            </div>
+            <div class="tv-row tv-row-select">
+              <span>Timezone</span>
+              <select id="lTimezone">${tzOptions.map(([v, t]) => `<option value="${v}" ${curTz === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+            </div>
+          </div>
+
+          <div class="set-pane ${initialTab === "status" ? "" : "hidden"}" data-spane="status">
+            <div class="tv-sec-title">INSTRUMENT</div>
+            <div class="tv-row tv-row-select">
+              <label class="tv-chk"><input id="stTitle" type="checkbox" ${look.statusTitle !== false ? "checked" : ""}><span>Title</span></label>
+              <select id="stTitleMode">
+                <option value="ticker" ${(look.statusTitleMode || "ticker") === "ticker" ? "selected" : ""}>Ticker</option>
+                <option value="full" ${look.statusTitleMode === "full" ? "selected" : ""}>Exchange and ticker</option>
+              </select>
+            </div>
+            <label class="tv-row"><input id="stOhlc" type="checkbox" ${look.statusOhlc !== false ? "checked" : ""}><span>Chart values</span></label>
+            <label class="tv-row"><input id="stBarChg" type="checkbox" ${look.statusBarChange !== false ? "checked" : ""}><span>Bar change values</span></label>
+            <label class="tv-row"><input id="stVol" type="checkbox" ${look.statusVolume ? "checked" : ""}><span>Volume</span></label>
+            <label class="tv-row"><input id="stLastChg" type="checkbox" ${look.statusLastDayChange ? "checked" : ""}><span>Last day change values</span></label>
+            <div class="tv-sec-title" style="margin-top:18px">INDICATORS</div>
+            <label class="tv-row"><input id="stIndTitles" type="checkbox" ${look.statusIndTitles !== false ? "checked" : ""}><span>Titles</span></label>
+            <label class="tv-row tv-indent"><input id="stIndInputs" type="checkbox" ${look.statusIndInputs !== false ? "checked" : ""}><span>Inputs</span></label>
+            <label class="tv-row"><input id="stIndVals" type="checkbox" ${look.statusIndValues !== false ? "checked" : ""}><span>Values</span></label>
+            <div class="tv-row tv-row-slider">
+              <label class="tv-chk"><input id="stBg" type="checkbox" ${look.statusBg ? "checked" : ""}><span>Background</span></label>
+              <input id="stBgOp" type="range" min="0" max="100" value="${look.statusBgOpacity ?? 50}">
+            </div>
+          </div>
+
+          <div class="set-pane ${initialTab === "look" ? "" : "hidden"}" data-spane="look">
+            <div class="tv-sec-title">CANVAS</div>
+            <div class="form-grid">
+              <label class="field">Volume on the price chart<select id="sVol"><option value="1" ${s.volume ? "selected" : ""}>Show</option><option value="0" ${!s.volume ? "selected" : ""}>Hide</option></select></label>
+              <label class="field">Grid lines<select id="lGrid">${[["both", "Both"], ["vert", "Vertical only"], ["horz", "Horizontal only"], ["none", "None"]].map(([v, t]) => `<option value="${v}" ${look.grid === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+              <label class="field">Background<select id="lBgOn"><option value="0" ${!look.bg ? "selected" : ""}>Follow the theme</option><option value="1" ${look.bg ? "selected" : ""}>My colour</option></select></label>
+              <label class="field">Background colour<input id="lBg" type="color" value="${look.bg || "#131722"}"></label>
+              <label class="field">Last price line<select id="lLine"><option value="1" ${look.priceLine !== false ? "selected" : ""}>Show</option><option value="0" ${look.priceLine === false ? "selected" : ""}>Hide</option></select></label>
+              <label class="field">Countdown to bar close<select id="lCount"><option value="1" ${look.countdown !== false ? "selected" : ""}>Show</option><option value="0" ${look.countdown === false ? "selected" : ""}>Hide</option></select></label>
+            </div>
+          </div>
+
+          <div class="set-pane ${initialTab === "gen" ? "" : "hidden"}" data-spane="gen">
+            <div class="tv-sec-title">GENERAL</div>
+            <div class="form-grid">
+              <label class="field">Bars to load per chart<input id="sBars" type="number" min="200" max="${MAX_BARS}" step="100" value="${s.bars}"></label>
+              <label class="field">After placing a drawing<select id="sStay"><option value="0" ${!s.stayInDrawMode ? "selected" : ""}>Back to cursor</option><option value="1" ${s.stayInDrawMode ? "selected" : ""}>Keep the tool</option></select></label>
+              <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
+              <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
+            </div>
+          </div>
+
+          <div class="set-pane ${initialTab === "data" ? "" : "hidden"}" data-spane="data">
+            <div class="tv-sec-title">DATA SOURCES</div>
+            <div class="form-grid">
+              <label class="field">US stock chart feed<select id="sStockFeed"><option value="yahoo" ${(s.stockFeed || "yahoo") === "yahoo" ? "selected" : ""}>Yahoo Finance (consolidated volume)</option><option value="auto" ${s.stockFeed === "auto" ? "selected" : ""}>Alpaca / Polygon first</option></select></label>
+              <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
+              <label class="field">Performance<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted (Finviz / Yahoo)</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted (Yahoo)</option></select></label>
+            </div>
+            <p class="hint-text" style="margin-top:10px">Alpaca's free IEX feed only counts IEX volume (~2% of market). Switch US stock chart feed to <b>Yahoo Finance</b> for full consolidated volume.</p>
+            <p class="hint-text" style="margin-top:6px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
+          </div>
         </div>
-      </div>
-      <div class="set-pane hidden" data-spane="look">
-        <div class="form-grid">
-          <label class="field">Volume on the price chart<select id="sVol"><option value="1" ${s.volume ? "selected" : ""}>Show</option><option value="0" ${!s.volume ? "selected" : ""}>Hide</option></select></label>
-          <label class="field">Grid lines<select id="lGrid">${[["both", "Both"], ["vert", "Vertical only"], ["horz", "Horizontal only"], ["none", "None"]].map(([v, t]) => `<option value="${v}" ${look.grid === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-          <label class="field">Up candles<input id="lUp" type="color" value="${look.up || "#089981"}"></label>
-          <label class="field">Down candles<input id="lDown" type="color" value="${look.down || "#f23645"}"></label>
-          <label class="field">Background<select id="lBgOn"><option value="0" ${!look.bg ? "selected" : ""}>Follow the theme</option><option value="1" ${look.bg ? "selected" : ""}>My colour</option></select></label>
-          <label class="field">Background colour<input id="lBg" type="color" value="${look.bg || "#131722"}"></label>
-          <label class="field">Candle borders<select id="lBorders"><option value="0" ${!look.borders ? "selected" : ""}>Hide</option><option value="1" ${look.borders ? "selected" : ""}>Show</option></select></label>
-          <label class="field">Wicks<select id="lWicks"><option value="1" ${look.wicks ? "selected" : ""}>Show</option><option value="0" ${!look.wicks ? "selected" : ""}>Hide</option></select></label>
-          <label class="field">Last price line<select id="lLine"><option value="1" ${look.priceLine ? "selected" : ""}>Show</option><option value="0" ${!look.priceLine ? "selected" : ""}>Hide</option></select></label>
-          <label class="field">Countdown to bar close<select id="lCount"><option value="1" ${look.countdown ? "selected" : ""}>Show</option><option value="0" ${!look.countdown ? "selected" : ""}>Hide</option></select></label>
-        </div>
-      </div>
-      <div class="set-pane hidden" data-spane="data">
-        <div class="form-grid">
-          <label class="field">US stock chart feed<select id="sStockFeed"><option value="yahoo" ${(s.stockFeed || "yahoo") === "yahoo" ? "selected" : ""}>Yahoo Finance (consolidated volume)</option><option value="auto" ${s.stockFeed === "auto" ? "selected" : ""}>Alpaca / Polygon first</option></select></label>
-          <label class="field">Finviz data (when key set)<select id="sFinviz"><option value="1" ${s.useFinviz !== false ? "selected" : ""}>Enabled</option><option value="0" ${s.useFinviz === false ? "selected" : ""}>Disabled</option></select></label>
-          <label class="field">Performance<select id="sAdj"><option value="0" ${!s.adjPerf ? "selected" : ""}>Unadjusted (Finviz / Yahoo)</option><option value="1" ${s.adjPerf ? "selected" : ""}>Dividend-adjusted (Yahoo)</option></select></label>
-        </div>
-        <p class="hint-text" style="margin-top:10px">Alpaca's free IEX feed only counts IEX volume (~2% of market). Switch US stock chart feed to <b>Yahoo Finance</b> for full consolidated volume.</p>
-        <p class="hint-text" style="margin-top:6px">Optional API keys (Alpaca, Finviz, Polygon, OANDA) live locally in <code>data/feeds.json</code> and stay on your machine.</p>
-      </div>
-      <p class="hint-text" style="margin-top:10px">Everything you save lives in the <code>data</code> folder next to the app, on your machine.</p>`,
-      { foot: '<button class="btn" data-reset>Default look</button><button class="btn primary" data-ok>Save</button>' },
+      </div>`,
+      {
+        wide: true,
+        foot: '<button class="btn" data-reset style="margin-right:auto">Defaults</button><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>Ok</button>',
+      },
     );
     card.querySelectorAll("[data-stab]").forEach((b) => {
       b.onclick = () => {
@@ -725,42 +961,72 @@ class App {
         card.querySelectorAll("[data-spane]").forEach((x) => x.classList.toggle("hidden", x.dataset.spane !== t));
       };
     });
+    card.querySelector("[data-cancel]").onclick = () => this.closeModal();
     card.querySelector("[data-reset]").onclick = () => {
       delete s.look;
       this.closeModal();
       this.persist();
-      this.panes.forEach((p) => { p.applyTheme(); p.load({ keepView: true }); });
+      this.panes.forEach((p) => { p.applyTheme(); p.updateLegend(); });
     };
     card.querySelector("[data-ok]").onclick = async () => {
       const lookChanged = (v, def) => (v.toLowerCase() === def ? "" : v);
+      const upHex = $("#lUp").value;
+      const downHex = $("#lDown").value;
+      const newTz = $("#lTimezone").value;
+      const newBars = Math.max(200, Math.min(MAX_BARS, Number($("#sBars").value) || 3000));
+      const newFeed = $("#sStockFeed").value;
+      const newAdj = $("#sAdj").value === "1";
+      const needsReload = newBars !== s.bars || newFeed !== s.stockFeed || newAdj !== !!s.adjPerf;
       s.look = {
-        up: lookChanged($("#lUp").value, "#089981"),
-        down: lookChanged($("#lDown").value, "#f23645"),
+        up: lookChanged(upHex, "#089981"),
+        down: lookChanged(downHex, "#f23645"),
+        body: $("#lBody").checked,
+        colorBasedOnPrevClose: $("#lPrevClose").checked,
         bg: $("#lBgOn").value === "1" ? $("#lBg").value : "",
         grid: $("#lGrid").value,
-        borders: $("#lBorders").value === "1",
-        wicks: $("#lWicks").value === "1",
+        borders: $("#lBorders").checked,
+        borderUp: lookChanged($("#lBorderUp").value, upHex.toLowerCase()),
+        borderDown: lookChanged($("#lBorderDown").value, downHex.toLowerCase()),
+        wicks: $("#lWicks").checked,
+        wickUp: lookChanged($("#lWickUp").value, upHex.toLowerCase()),
+        wickDown: lookChanged($("#lWickDown").value, downHex.toLowerCase()),
+        precision: $("#lPrecision").value,
+        timezone: newTz,
         priceLine: $("#lLine").value === "1",
         countdown: $("#lCount").value === "1",
+        statusTitle: $("#stTitle").checked,
+        statusTitleMode: $("#stTitleMode").value,
+        statusOhlc: $("#stOhlc").checked,
+        statusBarChange: $("#stBarChg").checked,
+        statusVolume: $("#stVol").checked,
+        statusLastDayChange: $("#stLastChg").checked,
+        statusIndTitles: $("#stIndTitles").checked,
+        statusIndInputs: $("#stIndInputs").checked,
+        statusIndValues: $("#stIndVals").checked,
+        statusBg: $("#stBg").checked,
+        statusBgOpacity: Number($("#stBgOp").value) || 0,
       };
-      const centreChanged = (Number($("#sCentre").value) || 0) !== (s.centreLast || 0);
       Object.assign(s, {
-        bars: Math.max(200, Math.min(MAX_BARS, Number($("#sBars").value) || 3000)),
-        utc: $("#sUtc").value === "1",
+        bars: newBars,
+        utc: newTz === "UTC",
         volume: $("#sVol").value === "1",
         stayInDrawMode: $("#sStay").value === "1",
         syncCrosshair: $("#sSync").value === "1",
         centreLast: Number($("#sCentre").value) || 0,
-        stockFeed: $("#sStockFeed").value,
+        stockFeed: newFeed,
         useFinviz: $("#sFinviz").value === "1",
-        adjPerf: $("#sAdj").value === "1",
+        adjPerf: newAdj,
       });
       this.closeModal();
       clearTimeout(this.saveTimer);
       this.state.panes = this.panes.map((p) => p.cfg);
       this.state.active = this.panes.indexOf(this.active);
       await api.put("/api/state", this.state);
-      window.location.reload();
+      if (needsReload) {
+        window.location.reload();
+      } else {
+        this.panes.forEach((p) => { p.applyTheme(); p.updateLegend(); });
+      }
     };
   }
 
