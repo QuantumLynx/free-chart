@@ -1,5 +1,5 @@
 // News (side tab), Seasonals and Financials (bottom tabs) for the active chart's symbol.
-import { api, esc, fmtPct, fmtPrice, ticker, exchange } from "./api.js";
+import { api, esc, safeUrl, fmtPct, fmtPrice, ticker, exchange } from "./api.js";
 import { seasonals } from "../lib/seasonals.js";
 
 const LW = window.LightweightCharts;
@@ -27,7 +27,7 @@ export async function renderNews(el, app) {
     el.querySelector("[data-list]").innerHTML = r.items
       .map(
         (n) =>
-          `<a class="card news" href="${esc(n.url)}" target="_blank" rel="noopener"><div class="news-title">${esc(n.title)}</div><div class="sub">${esc(n.source || "")}${n.time || n.ago ? ` · ${esc(n.ago || ago(n.time))}` : ""}</div>${n.summary ? `<div class="sub news-sum">${esc(n.summary)}</div>` : ""}</a>`,
+          `<a class="card news" href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener"><div class="news-title">${esc(n.title)}</div><div class="sub">${esc(n.source || "")}${n.time || n.ago ? ` · ${esc(n.ago || ago(n.time))}` : ""}</div>${n.summary ? `<div class="sub news-sum">${esc(n.summary)}</div>` : ""}</a>`,
       )
       .join("");
   } catch (e) {

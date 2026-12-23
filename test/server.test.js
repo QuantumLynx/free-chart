@@ -250,3 +250,141 @@ test('multi-condition alerts: all must hold, or any, and five at most', async ()
   assert.equal(six.status, 400);
   for (const a of [all, any, line]) await fetch(`${base}/api/alerts/${a.id}`, { method: 'DELETE', headers: H });
 });
+
+// ---- security hardening regressions ----
+test('signal CSV import strips Unicode line terminators (U+2028/U+2029) from filenames', async () => {
+  const { signalIndicatorSource } = await import('../lib/imports.js');
+  const injected = 'sig\u2028globalThis.__RCE__=1\u2029.csv';
+  const src = signalIndicatorSource('SIG', { changes: [[1700000000, 1]] }, injected);
+  assert.ok(!src.includes('\u2028') && !src.includes('\u2029'));
+  const firstLine = src.split('\n')[0];
+  assert.ok(firstLine.startsWith('// Position signal imported from '));
+  // Ensure importing via HTTP with U+2028 filename does not execute injected code
+  delete globalThis.__RCE__;
+  const csv = 'time,position\n2026-01-01,1\n2026-01-02,0\n';
+  const res = await fetch(`${base}/api/import/signal?name=${encodeURIComponent(injected)}`, {
+    method: 'POST',
+    headers: { 'x-qt': '1', 'Content-Type': 'text/csv' },
+    body: csv,
+  });
+  assert.equal(res.status, 200);
+  assert.equal(globalThis.__RCE__, undefined);
+  const info = await res.json();
+  await fetch(`${base}/api/custom/${encodeURIComponent(info.file)}`, { method: 'DELETE', headers: H });
+});
+
+test('path traversal via CSV: and US: symbols with leading alphanumeric is rejected', async () => {
+  for (const s of ['CSV:A/../../SECRET', 'CSV:A/..', 'US:A/../../ADMIN', 'BINANCE:A/../BTC']) {
+    assert.equal(await status(`/api/candles?symbol=${encodeURIComponent(s)}&tf=1D`), 400, s);
+  }
+});
+
+test('SSRF protection blocks localhost, private IPs, metadata, and non-HTTPS webhooks', async () => {
+  const { assertSafeWebhookUrl } = await import('../lib/algo/notify.js');
+  const badUrls = [
+    'http://127.0.0.1:3777/api/health',
+    'https://127.0.0.1/hook',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://10.0.0.1/hook',
+    'https://192.168.1.1/hook',
+    'https://localhost/hook',
+    'http://hooks.slack.com/services/a/b/c',
+    'https://[::1]/hook',
+  ];
+  for (const url of badUrls) {
+    assert.equal(
+      await status('/api/webhook-test', { method: 'POST', headers: H, body: JSON.stringify({ url }) }),
+      400,
+      url,
+    );
+    assert.equal(
+      await status('/api/alerts', { method: 'POST', headers: H, body: JSON.stringify({ symbol: 'BTCUSDT', tf: '1D', left: 'close', op: '>', right: 1, webhook: url }) }),
+      400,
+      `alert webhook ${url}`,
+    );
+  }
+  // DNS resolving to a private IP is also rejected
+  await assert.rejects(
+    () => assertSafeWebhookUrl('https://rebind.example.com/hook', { lookupFn: async () => [{ address: '127.0.0.1' }] }),
+    /private or loopback/i,
+  );
+  // Public IP resolution succeeds
+  const okUrl = await assertSafeWebhookUrl('https://hooks.slack.com/services/T/B/X', { lookupFn: async () => [{ address: '54.192.0.1' }] });
+  assert.equal(okUrl.hostname, 'hooks.slack.com');
+});
+
+test('risk guardrails cannot be disabled by passing 0 or negative limits', async () => {
+  const { checkRisk } = await import('../lib/algo/risk.js');
+  const r = checkRisk({
+    signal: { action: 'BUY', qty: 1000 },
+    symbol: 'US:AAPL',
+    timeframe: '15m',
+    barTime: 1000,
+    price: 200,
+    strategyId: 'ema-cross',
+    account: { positions: {}, history: [] },
+    limits: { maxPositionNotional: 0, maxOpenPositions: -5, dailyLossLimit: 0, maxTotalExposure: 0 },
+  });
+  assert.equal(r.allowed, false);
+  assert.match(r.reason, /MAX_POSITION_NOTIONAL/);
+});
+
+test('live trading modes require explicit confirmLive and OANDA_LIVE checks account mode', async () => {
+  assert.equal(
+    await status('/api/algo/start', { method: 'POST', headers: H, body: JSON.stringify({ mode: 'ALPACA_LIVE', strategyId: 'ema-cross', symbol: 'US:AAPL' }) }),
+    400,
+  );
+  assert.equal(
+    await status('/api/algo/bots/start', { method: 'POST', headers: H, body: JSON.stringify({ mode: 'OANDA_LIVE', strategyId: 'ema-cross', symbol: 'FX:EURUSD' }) }),
+    400,
+  );
+  const { OandaBroker } = await import('../lib/algo/brokers/oanda.js');
+  const feedsFile = path.join(process.env.QT_DATA_DIR, 'feeds.json');
+  fs.writeFileSync(feedsFile, JSON.stringify({ oanda: { token: 'TOK', account: 'practice' } }));
+  const liveOanda = new OandaBroker({ mode: 'OANDA_LIVE' });
+  await assert.rejects(() => liveOanda.getAccount(), /oanda\.account === "live"/);
+  fs.rmSync(feedsFile, { force: true });
+});
+
+test('cross-site Sec-Fetch-Site GET API requests are blocked and security headers are set', async () => {
+  const blocked = await fetch(`${base}/api/quotes?symbols=US:AAPL`, { headers: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(blocked.status, 403);
+  const allowedSame = await fetch(`${base}/api/health`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+  assert.equal(allowedSame.status, 200);
+  assert.equal(allowedSame.headers.get('x-frame-options'), 'DENY');
+  assert.equal(allowedSame.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(allowedSame.headers.get('referrer-policy'), 'no-referrer');
+  const htmlRes = await fetch(`${base}/`);
+  assert.match(htmlRes.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(htmlRes.headers.get('x-frame-options'), 'DENY');
+});
+
+test('FinnhubRestClient sends API key via X-Finnhub-Token header instead of URL query string', async () => {
+  const { FinnhubRestClient } = await import('../lib/feeds/finnhub.js');
+  let seenUrl = '';
+  let seenHeaders = null;
+  const client = new FinnhubRestClient({
+    apiKey: 'SECRET_FH_KEY',
+    fetchFn: async (url, opts) => {
+      seenUrl = url;
+      seenHeaders = opts.headers;
+      return { ok: true, status: 200, json: async () => ({ c: 150, dp: 1, h: 151, l: 149, o: 149.5, pc: 148.5, t: 1700000000 }) };
+    },
+  });
+  await client.getQuote('US:AAPL');
+  assert.ok(!seenUrl.includes('SECRET_FH_KEY'));
+  assert.equal(seenHeaders['X-Finnhub-Token'], 'SECRET_FH_KEY');
+});
+
+test('alerts PATCH ignores unallowed properties and PUT /api/state strips prototype keys', async () => {
+  const a = await (await fetch(`${base}/api/alerts`, { method: 'POST', headers: H, body: JSON.stringify({ symbol: 'BINANCE:BTCUSDT', tf: '1D', left: 'close', op: '>', right: 1 }) })).json();
+  const patched = await (await fetch(`${base}/api/alerts/${a.id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ fired: 999, injectedProp: 'evil', message: 'clean' }) })).json();
+  assert.equal(patched.fired, 0);
+  assert.equal(patched.injectedProp, undefined);
+  assert.equal(patched.message, 'clean');
+  await fetch(`${base}/api/alerts/${a.id}`, { method: 'DELETE', headers: H });
+
+  const stRes = await fetch(`${base}/api/state`, { method: 'PUT', headers: H, body: '{"__proto__":{"polluted":true},"okFlag":1}' });
+  assert.equal(stRes.status, 200);
+  assert.equal(({}).polluted, undefined);
+});

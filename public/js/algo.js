@@ -165,7 +165,11 @@ export function initAlgoUI({ app, api }) {
 
     container.querySelector("#alBotAdd").onclick = async () => {
       const cfg = readFormCfg();
-      if (cfg.mode === "ALPACA_LIVE" && !confirm("Start concurrent bot in ALPACA_LIVE (REAL MONEY)?")) return;
+      const isLive = cfg.mode === "ALPACA_LIVE" || cfg.mode === "OANDA_LIVE";
+      if (isLive) {
+        if (!confirm(`Start concurrent bot in ${cfg.mode} (REAL MONEY)?`)) return;
+        cfg.confirmLive = true;
+      }
       try {
         await api.post("/api/algo/bots/start", cfg);
         app.toast(`Started bot for ${cfg.symbol} (${cfg.timeframe}).`);
@@ -178,8 +182,14 @@ export function initAlgoUI({ app, api }) {
     container.querySelectorAll("[data-btog]").forEach((b) => {
       b.onclick = async () => {
         const id = b.dataset.btog;
-        if (b.dataset.brun === "1") await api.post("/api/algo/bots/stop", { id });
-        else await api.post("/api/algo/bots/start", { id });
+        if (b.dataset.brun === "1") {
+          await api.post("/api/algo/bots/stop", { id });
+        } else {
+          const bot = (st.bots || []).find((x) => x.id === id);
+          const isLive = bot?.mode === "ALPACA_LIVE" || bot?.mode === "OANDA_LIVE";
+          if (isLive && !confirm(`Start bot ${bot.symbol} in ${bot.mode} (REAL MONEY)?`)) return;
+          await api.post("/api/algo/bots/start", { id, ...(isLive ? { confirmLive: true } : {}) });
+        }
         render(container);
       };
     });
@@ -197,7 +207,11 @@ export function initAlgoUI({ app, api }) {
           app.toast("Algo Bot stopped.");
         } else {
           const cfg = readFormCfg();
-          if ((cfg.mode === "ALPACA_LIVE" || cfg.mode === "OANDA_LIVE") && !confirm(`Switch to ${cfg.mode}? This submits REAL MONEY orders.`)) return;
+          const isLive = cfg.mode === "ALPACA_LIVE" || cfg.mode === "OANDA_LIVE";
+          if (isLive) {
+            if (!confirm(`Switch to ${cfg.mode}? This submits REAL MONEY orders.`)) return;
+            cfg.confirmLive = true;
+          }
           await api.post("/api/algo/start", cfg);
           app.toast(`Algo Bot started (${cfg.mode}).`);
         }

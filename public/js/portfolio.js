@@ -498,7 +498,7 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
       menu.style.minWidth = "210px";
       menu.style.left = `${r.left}px`;
       menu.style.top = `${r.bottom + 4}px`;
-      menu.innerHTML = `${app.state.portfolios.map((x) => `<button data-pid="${x.id}" class="${x.id === pf.id ? "active" : ""}">${esc(x.name)} (${x.transactions.length})</button>`).join("")}
+      menu.innerHTML = `${app.state.portfolios.map((x) => `<button data-pid="${esc(x.id)}" class="${x.id === pf.id ? "active" : ""}">${esc(x.name)} (${x.transactions.length})</button>`).join("")}
         <div class="ctx-sep"></div>
         <button data-pact="new">+ Create portfolio…</button>
         <button data-pact="rename">Rename portfolio…</button>
@@ -833,7 +833,7 @@ export function initPortfolioUI({ app, api, ticker, exchange, fmtPrice, fmtNum, 
           <td class="num">${tx.commission ? fmtMoney(tx.commission) : "—"}</td>
           <td class="num">${tot != null ? fmtMoney(tot) : "—"}</td>
           <td class="muted">${esc(tx.notes || "")}</td>
-          <td class="num"><button class="btn small danger" data-deltx="${tx.id}" title="Delete transaction">×</button></td>
+          <td class="num"><button class="btn small danger" data-deltx="${esc(tx.id)}" title="Delete transaction">×</button></td>
         </tr>`;
       }).join("")}</tbody></table>`;
       body.querySelectorAll("[data-deltx]").forEach((b) => {

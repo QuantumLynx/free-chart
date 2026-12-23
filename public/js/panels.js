@@ -3,6 +3,7 @@ import {
   api,
   download,
   esc,
+  safeColor,
   fmtPrice,
   fmtPct,
   fmtNum,
@@ -389,7 +390,7 @@ export function initPanels(app) {
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
     const listFlags = app.state.wlListColors || {};
-    const listCol = listFlags[app.state.activeWatchlist] || "";
+    const listCol = safeColor(listFlags[app.state.activeWatchlist], "");
     const activeLabel = showAll() ? "All lists" : app.state.activeWatchlist;
     side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="font-size:15px;line-height:1;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
@@ -492,7 +493,7 @@ export function initPanels(app) {
       menu.style.top = `${r.bottom + 4}px`;
       const swatches = WL_COLORS.filter(([c]) => c).map(([c, l]) => `<button class="ctx-swatch" data-lc="${c}" style="background:${c};${listCol === c ? "outline:2px solid #fff;" : ""}" title="Flag ${l}"></button>`).join("");
       const listItems = names.map((n) => {
-        const c = listFlags[n] || "";
+        const c = safeColor(listFlags[n], "");
         const isAct = !showAll() && n === app.state.activeWatchlist;
         return `<button class="wl-menu-item ${isAct ? "active" : ""}" data-pick="${esc(n)}"><span>${esc(n)}</span><span style="font-size:15px;line-height:1;color:${c || "var(--muted)"};opacity:${c ? 1 : 0.35}">⚑</span></button>`;
       }).join("");
@@ -1233,7 +1234,7 @@ export function initPanels(app) {
             const st = alertStatusInfo(a);
             const ts = fmtAlertTime(a.lastFiredAt || a.createdAt);
             const col = badgeColor(sym);
-            return `<div class="tv-al-row" data-id="${a.id}">
+            return `<div class="tv-al-row" data-id="${esc(a.id)}">
               <div class="tv-al-main">
                 <div class="tv-al-title">${esc(alertTitle(a))}${a.tf ? ` <span class="tv-al-tf">${esc(a.tf)}</span>` : ""}</div>
                 <div class="tv-al-meta">
@@ -2539,12 +2540,12 @@ export function initPanels(app) {
       <p class="hint-text">${replayPane() ? `<b>Replay trading.</b> Orders fill at the replayed bars' prices in a separate practice account. Step or play the replay to fill limit and stop orders. Exit replay to go back to your live paper account.` : "Simulated fills at the live price. No real money, no exchange connection."}</p>
     </div><div class="right"><div class="stats" id="ppEq"></div>
       <h4>Positions</h4><table class="t"><thead><tr><th>Symbol</th><th>Side</th><th>Qty</th><th>Avg price</th><th>Last</th><th>P&amp;L</th><th></th></tr></thead><tbody id="ppPos"></tbody></table>
-      <h4>Working orders</h4><table class="t"><thead><tr><th>Symbol</th><th>Side</th><th>Type</th><th>Price</th><th>Qty</th><th></th></tr></thead><tbody>${p.orders.map((o) => `<tr><td><b>${esc(ticker(o.symbol))}</b></td><td>${o.side}</td><td>${o.type}${o.oco ? " (bracket)" : ""}</td><td>${fmtPrice(o.price)}</td><td>${fmtNum(o.qty, 4)}</td><td><button class="btn small" data-cancel="${o.id}">Cancel</button></td></tr>`).join("") || '<tr><td colspan="6" class="l muted">None.</td></tr>'}</tbody></table>
+      <h4>Working orders</h4><table class="t"><thead><tr><th>Symbol</th><th>Side</th><th>Type</th><th>Price</th><th>Qty</th><th></th></tr></thead><tbody>${p.orders.map((o) => `<tr><td><b>${esc(ticker(o.symbol))}</b></td><td>${esc(o.side)}</td><td>${esc(o.type)}${o.oco ? " (bracket)" : ""}</td><td>${fmtPrice(o.price)}</td><td>${fmtNum(o.qty, 4)}</td><td><button class="btn small" data-cancel="${esc(o.id)}">Cancel</button></td></tr>`).join("") || '<tr><td colspan="6" class="l muted">None.</td></tr>'}</tbody></table>
       <h4>History</h4><table class="t"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Price</th><th>Realised</th></tr></thead><tbody>${p.history
         .slice(0, 100)
         .map(
           (h) =>
-            `<tr><td>${new Date(h.time).toLocaleString()}</td><td>${esc(ticker(h.symbol))}</td><td>${h.side}</td><td>${fmtNum(h.qty, 4)}</td><td>${fmtPrice(h.price)}</td><td class="${h.realized >= 0 ? "up" : "down"}">${h.realized ? fmtPrice(h.realized) : ""}</td></tr>`,
+            `<tr><td>${new Date(h.time).toLocaleString()}</td><td>${esc(ticker(h.symbol))}</td><td>${esc(h.side)}</td><td>${fmtNum(h.qty, 4)}</td><td>${fmtPrice(h.price)}</td><td class="${h.realized >= 0 ? "up" : "down"}">${h.realized ? fmtPrice(h.realized) : ""}</td></tr>`,
         )
         .join("")}</tbody></table>
     </div></div>`;
