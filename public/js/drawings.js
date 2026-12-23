@@ -162,6 +162,7 @@ export class DrawingLayer {
   }
 
   draw(ctx, size) {
+    if (this.hiddenAll) return;
     ctx.save();
     ctx.font = "11px -apple-system, Segoe UI, Roboto, sans-serif";
     for (const d of [...this.items, ...(this.temp ? [this.temp] : [])]) {

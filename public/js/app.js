@@ -9,6 +9,7 @@ import {
 } from "../lib/indicators.js";
 import { parseTf, normTf, keepTf, toCsv, MAX_BARS } from "../lib/series.js";
 import { LOOK_DEFAULTS } from "../lib/look.js";
+import { zonedToUtc, formatClock, zoneLabel } from "../lib/clock.js";
 import { initPanels } from "./panels.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -388,6 +389,36 @@ class App {
       await this.active.setDateRange(key);
       this.persist();
     };
+    this.buildClock();
+    $("#rangeGotoBtn").onclick = () => {
+      if (!this.active) return;
+      const zone = this.chartZone();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const dt = new Date(nowSec * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      const today = `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+      const card = this.modal(
+        "Go to date",
+        `<div class="form-grid">
+          <label class="field">Date<input id="gotoDate" type="date" value="${today}"></label>
+          <label class="field">Time<input id="gotoTime" type="time" value="12:00"></label>
+          <p class="hint-text">Read in the chart's time zone (${esc(zoneLabel(zone))}).</p>
+        </div>`,
+        { foot: '<button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>Go</button>' },
+      );
+      card.querySelector("[data-cancel]").onclick = () => this.closeModal();
+      card.querySelector("[data-ok]").onclick = () => {
+        const d = card.querySelector("#gotoDate").value;
+        const t = card.querySelector("#gotoTime").value;
+        const utc = zonedToUtc(d, t, zone);
+        if (utc == null) return this.toast("Choose a valid date and time.", "err");
+        this.closeModal();
+        setActive("");
+        $("#rangeInfo").textContent = `Centred on ${d} ${t}`;
+        this.active.goToTime(utc);
+        this.persist();
+      };
+    };
     $("#rangeCustomBtn").onclick = () => {
       if (!this.active) return;
       const today = new Date().toISOString().slice(0, 10);
@@ -416,6 +447,25 @@ class App {
     };
   }
 
+  // The chart's time zone: the Canvas/Symbol setting, else the browser's zone.
+  chartZone() {
+    return { ...LOOK_DEFAULTS, ...this.settings.look }.timezone || "local";
+  }
+
+  // Live clock in the range bar, in the chart's time zone. Click opens Settings to change it.
+  buildClock() {
+    const btn = $("#rangeClock");
+    if (!btn) return;
+    const tick = () => {
+      const zone = this.chartZone();
+      btn.textContent = `${formatClock(Math.floor(Date.now() / 1000), zone)} ${zoneLabel(zone)}`;
+    };
+    tick();
+    clearInterval(this.clockTimer);
+    this.clockTimer = setInterval(tick, 1000);
+    btn.onclick = () => this.openSettings("symbol");
+  }
+
   buildDrawbar() {
     const bar = $("#drawbar");
     bar.innerHTML =
@@ -423,14 +473,52 @@ class App {
         (t, i) =>
           `${i === 1 ? "<hr>" : ""}<button data-tool="${t.id}" title="${t.label}"><svg viewBox="0 0 24 24">${t.icon}</svg></button>`,
       ).join("") +
+      '<hr>' +
+      '<button data-toggle="magnet" title="Magnet mode (snap to OHLC)"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h3M15 8h3"/></svg></button>' +
+      '<button data-toggle="keep" title="Keep drawing (stay in drawing mode)"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+      '<button data-toggle="lock" title="Lock all drawings"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>' +
+      '<button data-toggle="hide" title="Hide all drawings"><svg viewBox="0 0 24 24"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/></svg></button>' +
       '<hr><button data-act="alert" title="Create alert (selected line, SMA, or EMA)"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
       '<button data-act="clear" title="Remove all drawings on this symbol"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
+    const syncDrawToggles = () => {
+      bar.querySelector('[data-toggle="magnet"]')?.classList.toggle("active", !!this.settings.magnetMode);
+      bar.querySelector('[data-toggle="keep"]')?.classList.toggle("active", !!this.settings.stayInDrawMode);
+      bar.querySelector('[data-toggle="lock"]')?.classList.toggle("active", !!this.settings.lockDrawings);
+      bar.querySelector('[data-toggle="hide"]')?.classList.toggle("active", !!this.settings.hideDrawings);
+      for (const p of this.panes || []) {
+        if (p.drawings) {
+          p.drawings.hiddenAll = !!this.settings.hideDrawings;
+          p.drawings.update();
+        }
+      }
+    };
+    this.syncDrawToggles = syncDrawToggles;
     bar.onclick = (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.tool)
         this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
+      if (b.dataset.toggle === "magnet") {
+        this.settings.magnetMode = !this.settings.magnetMode;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "keep") {
+        this.settings.stayInDrawMode = !this.settings.stayInDrawMode;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "lock") {
+        this.settings.lockDrawings = !this.settings.lockDrawings;
+        syncDrawToggles();
+        this.persist();
+      }
+      if (b.dataset.toggle === "hide") {
+        this.settings.hideDrawings = !this.settings.hideDrawings;
+        syncDrawToggles();
+        this.persist();
+      }
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
       if (b.dataset.act === "delete" && !this.active.deleteSelectedDrawing())
         this.toast("Click a drawing first to select it.");
@@ -440,6 +528,7 @@ class App {
       )
         this.active.clearDrawings();
     };
+    syncDrawToggles();
     this.setTool("cursor");
   }
 
@@ -913,6 +1002,7 @@ class App {
               <label class="tv-chk"><input id="stBg" type="checkbox" ${look.statusBg ? "checked" : ""}><span>Background</span></label>
               <input id="stBgOp" type="range" min="0" max="100" value="${look.statusBgOpacity ?? 50}">
             </div>
+            <label class="tv-chk"><input id="stQuickTrade" type="checkbox" ${look.quickTrade ? "checked" : ""}><span>Buy / Sell quick buttons</span></label>
           </div>
 
           <div class="set-pane ${initialTab === "look" ? "" : "hidden"}" data-spane="look">
@@ -1005,6 +1095,7 @@ class App {
         statusIndValues: $("#stIndVals").checked,
         statusBg: $("#stBg").checked,
         statusBgOpacity: Number($("#stBgOp").value) || 0,
+        quickTrade: $("#stQuickTrade").checked,
       };
       Object.assign(s, {
         bars: newBars,
@@ -1241,6 +1332,11 @@ class App {
   }
 
   // ---------- prices, alerts, status ----------
+  // Pass the latest quotes to every pane so each can show its extended-hours price tag.
+  setExtendedQuotes(quotes) {
+    for (const p of this.panes || []) p.setExtended?.(quotes[p.cfg.symbol]);
+  }
+
   onPrice(symbol, price) {
     this.prices[symbol] = price;
     for (const fn of this.priceListeners) fn(symbol, price);

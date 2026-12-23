@@ -16,7 +16,7 @@ import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
 import { TOOL_BY_ID } from "./drawings.js";
-import { moveSymbol, shownLists, sortSymbols, SORTS } from "./watchlist.js";
+import { moveSymbol, shownLists, sortSectionedSymbols, SORTS } from "./watchlist.js";
 import { syncBrackets } from "./paper.js";
 import { initPortfolioUI } from "./portfolio.js";
 import { initAlgoUI } from "./algo.js";
@@ -392,13 +392,14 @@ export function initPanels(app) {
     const listFlags = app.state.wlListColors || {};
     const listCol = safeColor(listFlags[app.state.activeWatchlist], "");
     const activeLabel = showAll() ? "All lists" : app.state.activeWatchlist;
-    side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="font-size:15px;line-height:1;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
+    side.innerHTML = `<div class="wl-head"><button class="btn small wl-drop-btn" id="wlDropBtn" title="Switch or manage watchlists"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${!showAll() ? `<span style="font-size:15px;line-height:1;color:${listCol || "var(--muted)"};opacity:${listCol ? 1 : 0.5}">⚑</span>` : ""}<span class="wl-name">${esc(activeLabel)}</span></span><span class="muted">▾</span></button><button class="btn small" id="wlAdvBtn" title="Advanced view (expanded table)">⊞</button><button class="btn small" id="wlNew" title="New list">+ List</button><input type="file" id="wlFileIn" accept=".txt,.csv" style="display:none"></div>
       <div style="padding:8px;display:flex;gap:6px"><div class="wl-add-wrap"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)}…" autocomplete="off"><div class="wl-drop hidden" id="wlDrop"></div></div><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSort").onchange = (e) => {
       app.state.watchlistSort = e.target.value;
       app.persist();
       drawRows();
     };
+    $("#wlAdvBtn").onclick = () => openWlAdvancedModal();
     const createList = () => {
       const n = prompt("Name for the new list:");
       if (!n || app.state.watchlists[n]) return;
@@ -819,6 +820,67 @@ export function initPanels(app) {
     rows.ondragend = () => { dragged = null; clearMarks(); rows.querySelector(".dragging")?.classList.remove("dragging"); };
     drawRows();
   }
+  function openWlAdvancedModal() {
+    const syms = [
+      ...new Set(
+        shownLists(app.state.watchlists, app.state.activeWatchlist, showAll())
+          .flatMap((l) => app.state.watchlists[l] || [])
+          .filter((s) => !isSection(s)),
+      ),
+    ];
+    const renderTable = (qText = "") => {
+      const needle = qText.trim().toLowerCase();
+      const filtered = needle
+        ? syms.filter((s) => ticker(s).toLowerCase().includes(needle) || exchange(s).toLowerCase().includes(needle))
+        : syms;
+      if (!filtered.length) return `<tr><td colspan="8" class="hint-text" style="padding:14px;text-align:center">No matching symbols.</td></tr>`;
+      return filtered
+        .map((s) => {
+          const q = quotes[s] || {};
+          const live = app.prices[s] ?? q.price;
+          const chg = q.change != null ? `${q.change >= 0 ? "+" : ""}${fmtPrice(q.change)}` : "—";
+          const chgCls = q.changePct == null ? "" : q.changePct >= 0 ? "up" : "down";
+          const preCls = q.preChangePct == null ? "" : q.preChangePct >= 0 ? "up" : "down";
+          return `<tr class="wl-adv-row" data-sym="${esc(s)}">
+            <td><b>${esc(ticker(s))}</b></td>
+            <td class="muted">${esc(exchange(s))}</td>
+            <td class="num">${fmtPrice(live)}</td>
+            <td class="num ${chgCls}">${chg}</td>
+            <td class="num ${chgCls}">${fmtPct(q.changePct)}</td>
+            <td class="num">${q.prePrice != null ? fmtPrice(q.prePrice) : "—"}</td>
+            <td class="num ${preCls}">${q.preChangePct != null ? fmtPct(q.preChangePct) : "—"}</td>
+            <td class="num">${q.volume != null ? fmtNum(q.volume) : "—"}</td>
+          </tr>`;
+        })
+        .join("");
+    };
+    const card = app.modal(
+      `Watchlist — ${showAll() ? "All lists" : app.state.activeWatchlist}`,
+      `<div class="wl-adv-wrap">
+        <input class="in" id="wlAdvSearch" placeholder="Filter by symbol or exchange…" autocomplete="off" style="margin-bottom:10px">
+        <div class="wl-adv-scroll">
+          <table class="wl-adv-tbl">
+            <thead><tr><th>Symbol</th><th>Exchange</th><th class="num">Last</th><th class="num">Chg</th><th class="num">Chg%</th><th class="num">Pre</th><th class="num">Pre%</th><th class="num">Volume</th></tr></thead>
+            <tbody id="wlAdvBody">${renderTable()}</tbody>
+          </table>
+        </div>
+      </div>`,
+      { wide: true },
+    );
+    const inp = card.querySelector("#wlAdvSearch");
+    const tbody = card.querySelector("#wlAdvBody");
+    inp.oninput = () => {
+      tbody.innerHTML = renderTable(inp.value);
+    };
+    tbody.onclick = (e) => {
+      const tr = e.target.closest("tr[data-sym]");
+      if (!tr) return;
+      app.setSymbol(tr.dataset.sym);
+      app.closeModal();
+    };
+    inp.focus();
+  }
+
   function wlColsCfg() {
     return {
       price: true,
@@ -915,15 +977,16 @@ export function initPanels(app) {
         const lc = listFlags[l];
         const symCount = lists[l].filter((s) => !isSection(s)).length;
         const head = showAll() ? `<div class="wl-list-head ${l === app.state.activeWatchlist ? "active" : ""}" data-list="${esc(l)}" title="Add new symbols to this list">${lc ? `<span style="color:${esc(lc)};margin-right:5px">⚑</span>` : ""}${esc(l)} <span class="muted">${symCount}</span></div>` : "";
-        let itemsForList = own ? lists[l] : lists[l].filter((s) => !isSection(s));
-        if (own) {
-          let skip = false;
-          itemsForList = itemsForList.filter((s) => {
-            if (isSection(s)) { skip = !!collapsed[`${l}:${s}`]; return true; }
-            return !skip;
-          });
-        }
-        const body = sortSymbols(itemsForList, by, { ...quotes, ...Object.fromEntries(itemsForList.filter((s) => app.prices[s] != null).map((s) => [s, { ...quotes[s], price: app.prices[s] }])) }, ticker).map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
+        const liveQuotes = {
+          ...quotes,
+          ...Object.fromEntries(
+            lists[l]
+              .filter((s) => !isSection(s) && app.prices[s] != null)
+              .map((s) => [s, { ...quotes[s], price: app.prices[s] }]),
+          ),
+        };
+        const ordered = sortSectionedSymbols(lists[l], by, liveQuotes, ticker, collapsed, l);
+        const body = ordered.map((s) => row(s, l)).join("") || `<div class="pad hint-text">${showAll() ? "Empty. Drag a symbol here." : "Empty list. Add a symbol above."}</div>`;
         return `<div class="wl-list" data-list="${esc(l)}">${head}${body}</div>`;
       })
       .join("");
@@ -936,6 +999,7 @@ export function initPanels(app) {
     try {
       const q = await api.quotes(syms);
       Object.assign(quotes, q);
+      app.setExtendedQuotes?.(q);
       for (const [s, v] of Object.entries(q)) {
         if (v.price) app.onPrice(s, v.price);
         if (v.source) app.setFeedMeta?.(s, { source: v.source, mode: v.mode || "REST" });
