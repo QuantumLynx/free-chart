@@ -368,6 +368,23 @@ test("coins only Kraken or Coinbase list (SHX, VERONA) resolve and search as cry
   }
 });
 
+test("Yahoo trading periods mark pre-market, the regular session, after hours, and closed", () => {
+  const period = {
+    pre: { start: 100, end: 200 },
+    regular: { start: 200, end: 400 },
+    post: { start: 400, end: 500 },
+  };
+  assert.equal(P.usMarketSession(period, 99), "closed");
+  assert.equal(P.usMarketSession(period, 100), "pre");
+  assert.equal(P.usMarketSession(period, 199), "pre");
+  assert.equal(P.usMarketSession(period, 200), "regular");
+  assert.equal(P.usMarketSession(period, 399), "regular");
+  assert.equal(P.usMarketSession(period, 400), "post");
+  assert.equal(P.usMarketSession(period, 499), "post");
+  assert.equal(P.usMarketSession(period, 500), "closed");
+  assert.equal(P.usMarketSession(null, 250), null);
+});
+
 test("DXY and USDRUB chart from Yahoo instead of failing as US stocks (asked for on YouTube, Dec 2026)", async () => {
   for (const s of ["DXY", "dxy", "TVC:DXY", "DX-Y.NYB"])
     assert.equal((await P.resolve(s)).id, "YAHOO:DX-Y.NYB", s);

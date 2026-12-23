@@ -16,7 +16,7 @@ import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
 import { TOOL_BY_ID } from "./drawings.js";
-import { moveSymbol, shownLists, sortSectionedSymbols, SORTS } from "./watchlist.js";
+import { moveSymbol, shownLists, sortSectionedSymbols, SORTS, watchlistShowsPreColumns } from "./watchlist.js";
 import { syncBrackets } from "./paper.js";
 import { initPortfolioUI } from "./portfolio.js";
 import { initAlgoUI } from "./algo.js";
@@ -833,7 +833,7 @@ export function initPanels(app) {
       const filtered = needle
         ? syms.filter((s) => ticker(s).toLowerCase().includes(needle) || exchange(s).toLowerCase().includes(needle))
         : syms;
-      if (!filtered.length) return `<tr><td colspan="8" class="hint-text" style="padding:14px;text-align:center">No matching symbols.</td></tr>`;
+      if (!filtered.length) return `<tr><td colspan="${watchlistShowsPreColumns(quotes) ? 8 : 6}" class="hint-text" style="padding:14px;text-align:center">No matching symbols.</td></tr>`;
       return filtered
         .map((s) => {
           const q = quotes[s] || {};
@@ -841,26 +841,28 @@ export function initPanels(app) {
           const chg = q.change != null ? `${q.change >= 0 ? "+" : ""}${fmtPrice(q.change)}` : "—";
           const chgCls = q.changePct == null ? "" : q.changePct >= 0 ? "up" : "down";
           const preCls = q.preChangePct == null ? "" : q.preChangePct >= 0 ? "up" : "down";
+          const showPre = watchlistShowsPreColumns(quotes);
           return `<tr class="wl-adv-row" data-sym="${esc(s)}">
             <td><b>${esc(ticker(s))}</b></td>
             <td class="muted">${esc(exchange(s))}</td>
             <td class="num">${fmtPrice(live)}</td>
             <td class="num ${chgCls}">${chg}</td>
             <td class="num ${chgCls}">${fmtPct(q.changePct)}</td>
-            <td class="num">${q.prePrice != null ? fmtPrice(q.prePrice) : "—"}</td>
-            <td class="num ${preCls}">${q.preChangePct != null ? fmtPct(q.preChangePct) : "—"}</td>
+            ${showPre ? `<td class="num">${q.prePrice != null ? fmtPrice(q.prePrice) : "—"}</td>
+            <td class="num ${preCls}">${q.preChangePct != null ? fmtPct(q.preChangePct) : "—"}</td>` : ""}
             <td class="num">${q.volume != null ? fmtNum(q.volume) : "—"}</td>
           </tr>`;
         })
         .join("");
     };
+    const showPre = watchlistShowsPreColumns(quotes);
     const card = app.modal(
       `Watchlist — ${showAll() ? "All lists" : app.state.activeWatchlist}`,
       `<div class="wl-adv-wrap">
         <input class="in" id="wlAdvSearch" placeholder="Filter by symbol or exchange…" autocomplete="off" style="margin-bottom:10px">
         <div class="wl-adv-scroll">
           <table class="wl-adv-tbl">
-            <thead><tr><th>Symbol</th><th>Exchange</th><th class="num">Last</th><th class="num">Chg</th><th class="num">Chg%</th><th class="num">Pre</th><th class="num">Pre%</th><th class="num">Volume</th></tr></thead>
+            <thead><tr><th>Symbol</th><th>Exchange</th><th class="num">Last</th><th class="num">Chg</th><th class="num">Chg%</th>${showPre ? `<th class="num">Pre</th><th class="num">Pre%</th>` : ""}<th class="num">Volume</th></tr></thead>
             <tbody id="wlAdvBody">${renderTable()}</tbody>
           </table>
         </div>
@@ -935,8 +937,9 @@ export function initPanels(app) {
     const listFlags = app.state.wlListColors || {};
     const collapsed = app.state.wlCollapsed || {};
     const cols = wlColsCfg();
-    const showPrePx = !!cols.prePrice;
-    const showPreChg = !!cols.preChg;
+    const preLive = watchlistShowsPreColumns(quotes);
+    const showPrePx = !!cols.prePrice && preLive;
+    const showPreChg = !!cols.preChg && preLive;
     const gridParts = ["minmax(64px,1fr)"];
     if (cols.price) gridParts.push("50px");
     if (cols.chg) gridParts.push("50px");
