@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.js --open",
     "serve": "node server.js",
-    "test": "node --test test/indicators.test.js test/reference.test.js test/providers.test.js test/feeds.test.js test/finnhub.test.js test/algo-runner.test.js test/alpaca-broker.test.js test/algo-parity.test.js test/oanda-webhook.test.js test/series.test.js test/backtest.test.js test/server.test.js test/imports.test.js test/ptq.test.js test/quant.test.js test/market-info.test.js test/drawings.test.js test/resize.test.js test/watchlist.test.js test/look.test.js test/clock.test.js test/paper.test.js test/view.test.js",
+    "test": "node --test test/indicators.test.js test/reference.test.js test/providers.test.js test/feeds.test.js test/finnhub.test.js test/algo-runner.test.js test/alpaca-broker.test.js test/algo-parity.test.js test/oanda-webhook.test.js test/series.test.js test/backtest.test.js test/server.test.js test/imports.test.js test/ptq.test.js test/quant.test.js test/market-info.test.js test/drawings.test.js test/resize.test.js test/watchlist.test.js test/look.test.js test/clock.test.js test/paper.test.js test/view.test.js test/sr150.test.js",
     "test:live": "node --test test/live.test.js",
     "doctor": "node scripts/doctor.js",
     "compare": "node scripts/compare.js",

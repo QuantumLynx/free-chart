@@ -237,7 +237,7 @@ const clients = new Set();
 const MAX_SSE_CLIENTS = 50;
 let algoReconciler = null;
 const algoRunner = new AlgoRunner({
-  fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
+  fetchCandles: (s, tf, limit, opts) => data.getCandles(s, tf, limit, opts),
   getRoute: (s) => feedRouter.getRoute(s),
   getAccount: () => ensurePaperAccount(store.read("state", {})),
   onSignal: (args) => routeOrder(args),
@@ -251,7 +251,7 @@ const syncAlgoPriority = () => {
   feedRouter.setPrioritySymbols(syms);
 };
 const algoScheduler = new AlgoScheduler({
-  fetchCandles: (s, tf, limit) => data.getCandles(s, tf, limit),
+  fetchCandles: (s, tf, limit, opts) => data.getCandles(s, tf, limit, opts),
   getRoute: (s) => feedRouter.getRoute(s),
   getAccount: () => ensurePaperAccount(store.read("state", {})),
   onSignal: (args) => routeOrder(args),
@@ -498,17 +498,28 @@ async function handle(req, res) {
       const strat = strats.get(body?.strategyId || "ema-cross");
       if (!strat) return send(res, 404, { error: "Unknown strategy" });
       const sym = body?.symbol || "US:AMZN";
-      const tf = body?.timeframe || strat.timeframe || "15m";
-      const { candles } = await data.getCandles(sym, tf, 500);
+      const tf = strat.id === "sr150" ? "1D" : body?.timeframe || strat.timeframe || "15m";
+      const limit = Math.max(500, Number(strat.barsNeeded) || 500);
+      const { candles } = await data.getCandles(sym, tf, limit, { adjusted: Boolean(strat.adjusted) });
+      const end = strat.backtest?.end || "";
+      const windowed = end
+        ? candles.filter((b) => new Date(b.time * 1000).toISOString().slice(0, 10) <= end)
+        : candles;
+      const exec = strat.execution || {};
       return send(
         res,
         200,
-        backtestStrategy(candles, strat, {
+        backtestStrategy(windowed, strat, {
           symbol: sym,
           timeframe: tf,
           params: body?.params || {},
-          feePct: body?.feePct ?? 0.05,
-          slippagePct: body?.slippagePct ?? 0.02,
+          initialCapital: exec.initialCapital ?? 100_000,
+          feePct: body?.feePct ?? exec.feePct ?? 0.05,
+          slippagePct: body?.slippagePct ?? exec.slippagePct ?? 0.02,
+          fill: exec.fill || "close",
+          size: exec.size || "qty",
+          start: strat.backtest?.start || "",
+          end,
         }),
       );
     }
