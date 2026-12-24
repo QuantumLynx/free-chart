@@ -120,7 +120,11 @@ export function initAlgoUI({ app, api }) {
         .join("");
     };
     renderParamInputs(selStrat.id);
-    container.querySelector("#alBotStrat").onchange = (ev) => renderParamInputs(ev.target.value);
+    container.querySelector("#alBotStrat").onchange = (ev) => {
+      renderParamInputs(ev.target.value);
+      const picked = strats.find((s) => s.id === ev.target.value);
+      if (picked?.timeframe) container.querySelector("#alBotTf").value = picked.timeframe;
+    };
 
     const readFormCfg = () => {
       const params = {};
@@ -157,6 +161,8 @@ export function initAlgoUI({ app, api }) {
           <span>Win Rate: <b>${s.winRate.toFixed(1)}%</b></span>
           <span class="${s.netPnl >= 0 ? "up" : "down"}">Net PnL: <b>${s.netPnl >= 0 ? "+" : ""}$${s.netPnl.toFixed(2)} (${s.returnPct.toFixed(2)}%)</b></span>
           <span>Max DD: <b>${s.maxDrawdownPct.toFixed(2)}%</b></span>
+          ${s.sharpe != null ? `<span>Sharpe: <b>${Number(s.sharpe).toFixed(2)}</b></span>` : ""}
+          ${s.buyHoldPct != null ? `<span>Buy & hold: <b>${Number(s.buyHoldPct).toFixed(2)}%</b></span>` : ""}
         </div>`;
       } catch (e) {
         box.innerHTML = `<div class="down" style="font-size:11px">${esc(e.message)}</div>`;
