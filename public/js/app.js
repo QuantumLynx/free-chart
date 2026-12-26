@@ -1361,6 +1361,12 @@ class App {
         new Notification("Quant Terminal alert", { body: e.text });
       this.panels?.onAlertFired?.(e);
     });
+    es.addEventListener("alert-delivery", (m) => {
+      const e = JSON.parse(m.data);
+      if (typeof e.telegram === "string" && e.telegram.startsWith("failed"))
+        this.toast(`Telegram ${e.telegram}`, "err", 12000);
+      this.panels?.onAlertDelivery?.(e);
+    });
   }
 
   beep() {

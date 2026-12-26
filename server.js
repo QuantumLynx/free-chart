@@ -30,6 +30,7 @@ import { assertSafeWebhookUrl, sendAlgoWebhook, validateWebhookUrlSync } from ".
 import { startReconciler } from "./lib/algo/reconcile.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
+import * as telegram from "./lib/telegram.js";
 import * as store from "./lib/store.js";
 import * as ptq from "./lib/ptq.js";
 import * as info from "./lib/market-info.js";
@@ -72,7 +73,8 @@ const SEC_HEADERS = {
 function redactSecrets(msg) {
   return String(msg || "")
     .replace(/([?&](?:token|auth|apiKey|api_key|key)=)[^&\s]+/gi, "$1[REDACTED]")
-    .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]");
+    .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
+    .replace(/\b(bot)?\d{3,20}:[A-Za-z0-9_-]{10,200}/g, "$1[REDACTED]");
 }
 
 function send(res, status, body, headers = {}) {
@@ -270,6 +272,7 @@ function broadcast(type, payload) {
   }
 }
 alerts.onFire((e) => broadcast("alert", e));
+alerts.onDelivery((e) => broadcast("alert-delivery", e));
 setInterval(() => {
   for (const res of clients) {
     try {
@@ -674,6 +677,14 @@ async function handle(req, res) {
       clients.add(res);
       req.on("close", () => clients.delete(res));
       return;
+    }
+    if (p === "/api/telegram") {
+      if (req.method === "GET") return send(res, 200, telegram.settings());
+      if (req.method === "PUT") return send(res, 200, telegram.save(await readBody(req, 16e3)));
+      if (req.method === "DELETE") return send(res, 200, telegram.remove());
+    }
+    if (p === "/api/telegram/test" && req.method === "POST") {
+      return send(res, 200, await telegram.test(await readBody(req, 16e3)));
     }
     if (p === "/api/alerts") {
       if (req.method === "GET") return send(res, 200, alerts.list());
