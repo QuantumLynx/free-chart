@@ -12,6 +12,7 @@ import {
 } from "./api.js";
 import { INDICATORS, BY_ID, registerIndicator } from "../lib/indicators.js";
 import { mountPtqCheck, renderPtqTab } from "./ptq.js";
+import { openTelegramSettings } from "./telegram.js";
 import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
@@ -1199,7 +1200,10 @@ export function initPanels(app) {
           <button class="tv-al-tab ${alertTab === "log" ? "on" : ""}" data-atab="log">Log${log.length ? ` <span class="tv-al-cnt">${log.length}</span>` : ""}</button>
         </div>
         <div class="tv-al-bar">
-          <button class="tv-al-ibtn" id="alNew" title="Create alert">+</button>
+          <div class="tv-al-bar-r">
+            <button class="tv-al-ibtn" id="alNew" title="Create alert">+</button>
+            <button class="btn small" id="alTelegram" title="Telegram notification settings">Telegram</button>
+          </div>
           <div class="tv-al-bar-r">
             <button class="tv-al-ibtn ${alertSearchOpen ? "on" : ""}" id="alSearchBtn" title="Search alerts">🔍</button>
             <button class="tv-al-ibtn" id="alSortBtn" title="${sortTitle}">↓≡</button>
@@ -1217,6 +1221,17 @@ export function initPanels(app) {
       };
     });
     $("#alNew").onclick = () => openAlertDialog();
+    const showTelegram = () => openTelegramSettings(app, updateTelegramButton);
+    function updateTelegramButton() {
+      api.get("/api/telegram").then((c) => {
+        const b = $("#alTelegram");
+        if (!b) return;
+        b.textContent = c.enabled ? "Telegram: on" : "Telegram";
+        b.title = c.enabled ? `Sending triggered alerts to ${c.channel}` : "Telegram notification settings";
+      }).catch(() => {});
+    }
+    $("#alTelegram").onclick = showTelegram;
+    updateTelegramButton();
     $("#alSearchBtn").onclick = () => {
       alertSearchOpen = !alertSearchOpen;
       if (!alertSearchOpen) alertSearch = "";
@@ -1383,6 +1398,7 @@ export function initPanels(app) {
                 <span class="tv-al-dot">•</span>
                 <span class="tv-al-time">${esc(fmtAlertTime(e.at))}</span>
                 ${e.webhook ? `<span class="tv-al-dot">•</span><span>webhook ${esc(e.webhook)}</span>` : ""}
+                ${e.telegram ? `<span class="tv-al-dot">•</span><span class="tg-delivery ${e.telegram.startsWith("failed") ? "err" : ""}">Telegram ${esc(e.telegram)}</span>` : ""}
               </div>
             </div>
           </div>`;
@@ -1430,7 +1446,7 @@ export function initPanels(app) {
       <div class="row-flex"><button class="btn small" id="aAdd">+ Condition</button><label class="field" style="flex-direction:row;align-items:center;gap:6px">Fire when<select id="aMatch"><option value="all" ${(preset.match || "all") === "all" ? "selected" : ""}>all are true</option><option value="any" ${preset.match === "any" ? "selected" : ""}>any is true</option></select></label><span class="hint-text">Up to 5.</span></div>
       <div class="form-grid"><label class="field">Trigger<select id="aTrig"><option value="once" ${(preset.trigger || "once") === "once" ? "selected" : ""}>Only once</option><option value="oncePerBar" ${preset.trigger === "oncePerBar" ? "selected" : ""}>Once per bar</option><option value="oncePerBarClose" ${preset.trigger === "oncePerBarClose" ? "selected" : ""}>Once per bar close</option></select></label><label class="field">Expiration (optional)<input id="aExp" type="datetime-local" value="${esc(expVal)}"></label><label class="field">Message (optional)<input id="aMsg" placeholder="BTC broke out" value="${esc(preset.message || "")}"></label></div>
       <h4>Also send to (optional)</h4><div class="row-flex"><input class="in" id="aHook" placeholder="Discord, Slack or Telegram webhook URL" value="${esc(preset.webhook || "")}" style="flex:1"><button class="btn" id="aTest">Test</button></div>
-      <p class="hint-text">Telegram: https://api.telegram.org/bot&lt;token&gt;/sendMessage?chat_id=&lt;your id&gt;. Alerts are checked every 15 seconds while the app runs.</p>`,
+      <p class="hint-text">Telegram: https://api.telegram.org/bot&lt;token&gt;/sendMessage?chat_id=&lt;your id&gt;. To send all alerts to one Telegram channel, use Telegram settings in the Alerts panel. Alerts are checked every 15 seconds while the app runs.</p>`,
       {
         foot: `<button class="btn primary" id="aOk">${isEdit ? "Save alert" : "Create alert"}</button>`,
         wide: true,
@@ -3081,6 +3097,19 @@ export function initPanels(app) {
   };
   P.onAlertFired = () => {
     if (sideTab === "alerts") renderAlerts();
+  };
+  P.onAlertDelivery = () => {
+    if (sideTab !== "alerts" || alertTab !== "log") return;
+    // Keep the search field focused while delivery status updates arrive.
+    const focused = document.activeElement?.id === "alSearchInput";
+    const pos = focused ? document.activeElement.selectionStart : null;
+    renderAlerts().then(() => {
+      const input = $("#alSearchInput");
+      if (focused && input) {
+        input.focus();
+        input.setSelectionRange(pos, pos);
+      }
+    });
   };
   P.onTheme = () => {
     renderBottom();

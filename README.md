@@ -80,6 +80,20 @@ For deeper US intraday history or exchange-specific feeds, create `data/feeds.js
 
 ---
 
+## Telegram Alerts
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and copy the bot token.
+2. Create a Telegram channel for your alerts. Open the channel's **Administrators** settings and add the bot as an administrator with permission to **Post Messages**.
+3. In Free Chart, open the **Alerts** panel and click **Telegram**.
+4. Enter the bot token and the channel: `@channelname` for a public channel, or the numeric channel ID (usually starting with `-100`) for a private channel.
+5. Click **Send test message**, then check **Send all triggered alerts to Telegram** and click **Save**.
+
+For a private channel, you can find its ID by posting a message in the channel after adding the bot, then calling the Telegram Bot API's `getUpdates` method with your bot token and reading `channel_post.chat.id`.
+
+Telegram notifications are off by default. When enabled, every triggered alert, including watchlist alerts, is sent by the server even if the browser is closed. Existing browser notifications and per-alert webhooks continue to work. The Alerts **Log** shows whether each Telegram message was sent or failed.
+
+The bot token is stored on the server in `data/telegram.json` (or in `QT_DATA_DIR`, if set), which is ignored by git by default. The app never returns the saved token to the browser. Leave the token field blank to keep the saved token, or click **Remove settings** to delete it.
+
 ## Custom Indicators & Local API
 
 - **Custom indicators:** See [`docs/custom-indicators.md`](docs/custom-indicators.md) and [`docs/indicator-template.js`](docs/indicator-template.js).
