@@ -3343,3 +3343,47 @@ body.has-ribbon .main {
   pointer-events: none;
   z-index: 4;
 }
+/* Telegram notification settings */
+.tg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tg-form p {
+  margin: 0;
+}
+.tg-form .field {
+  display: flex;
+  font-size: 12px;
+}
+.tg-form .field input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+}
+.tg-enable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tg-status {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.tg-status.err,
+.tg-delivery.err {
+  color: var(--down);
+}
+.tg-status.ok {
+  color: var(--up);
+}
+.tg-delivery {
+  overflow-wrap: anywhere;
+}
+.tg-remove {
+  margin-right: auto;
+}

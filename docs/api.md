@@ -83,6 +83,10 @@ Alerts run inside the app every 15 seconds, as long as it's running.
 | `GET /api/alerts/log` | The last 500 times an alert fired |
 | `POST /api/alerts/check` | Checks every alert now instead of waiting |
 | `GET /api/events` | A live stream (server-sent events) with an `alert` event each time one fires |
+| `GET /api/telegram` | Telegram notification settings: `{ enabled, channel, hasToken }`. The bot token is never returned |
+| `PUT /api/telegram` | Saves `{ enabled, channel, botToken }`. Omit `botToken` or leave it empty to keep the saved token |
+| `DELETE /api/telegram` | Removes Telegram settings and the saved bot token |
+| `POST /api/telegram/test` | Sends a test message using saved settings, or using `channel` and `botToken` from the request without saving them |
 
 ```json
 {
