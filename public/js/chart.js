@@ -16,6 +16,7 @@ import { DrawingLayer, TOOL_BY_ID, constrain45, snapToOHLC } from "./drawings.js
 import { VolumeProfile, SessionVolumeProfile, RangeVolumeProfile } from "./volume-profile.js";
 import { chartLook } from "../lib/look.js";
 import { viewRange } from "../lib/view.js";
+import { shouldRestoreSmartScale } from "../lib/smart-scale.js";
 import { BandFill } from "../lib/band-fill.js";
 
 const LW = window.LightweightCharts;
@@ -205,6 +206,7 @@ export class ChartPane {
       },
       localization: { priceFormatter: (p) => fmtPrice(p) },
     });
+    this.bindSmartScale();
     this.chart.subscribeCrosshairMove((p) => this.onCrosshair(p));
     this.chart.subscribeClick((p) => {
       if (this.app.tool === "cursor") this.onClick(p);
@@ -441,6 +443,36 @@ export class ChartPane {
 
   formatPrice(v) {
     return fmtPrice(v);
+  }
+
+  // Zooming or panning the time axis turns smart scale back on, so the price
+  // axis refits to the bars on screen. Dragging the price axis keeps that manual range.
+  bindSmartScale() {
+    this.smartScaleRange = null;
+    this.smartScaleBars = 0;
+    this.priceAxisDragging = false;
+    const overPriceAxis = (e) => {
+      const r = this.chartEl.getBoundingClientRect();
+      const scaleW = this.chart.priceScale("right")?.width?.() || 60;
+      return e.clientX - r.left >= r.width - scaleW;
+    };
+    this.chartEl.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && overPriceAxis(e)) this.priceAxisDragging = true;
+    }, true);
+    this.onSmartScaleMouseUp = () => { this.priceAxisDragging = false; };
+    window.addEventListener("mouseup", this.onSmartScaleMouseUp);
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      const bars = this.bars?.length || 0;
+      const restore = shouldRestoreSmartScale(this.smartScaleRange, range, {
+        draggingPriceAxis: this.priceAxisDragging,
+        barsChanged: this.smartScaleBars > 0 && bars !== this.smartScaleBars,
+      });
+      this.smartScaleRange = range ? { from: range.from, to: range.to } : null;
+      this.smartScaleBars = bars;
+      if (!restore) return;
+      const scale = this.chart.priceScale("right");
+      if (scale.options?.().autoScale === false) scale.applyOptions({ autoScale: true });
+    });
   }
 
   resetChart() {
@@ -1790,6 +1822,7 @@ export class ChartPane {
     clearInterval(this.countTimer);
     this.stopLive();
     clearInterval(this.replayTimer);
+    if (this.onSmartScaleMouseUp) window.removeEventListener("mouseup", this.onSmartScaleMouseUp);
     this.chart.remove();
   }
 }
