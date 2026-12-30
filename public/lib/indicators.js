@@ -468,7 +468,11 @@ export function candlePatterns(bars) {
 // Pivot highs and lows like ta.pivothigh / ta.pivotlow: a bar is a pivot once `right` later bars have closed and
 // nothing in its window of left + right + 1 bars beats it. Ties go to the earlier bar: the pivot must be strictly
 // beyond the `left` bars before it and at least level with the `right` bars after it. The label sits on the pivot
-// bar itself and shows its price.
+// bar itself and shows its price, rounded to at most two decimal places.
+function pivotLabel(price) {
+  return Number(price).toFixed(2);
+}
+
 function pivotMarkers(bars, left, right) {
   const markers = [];
   for (let c = left; c + right < bars.length; c++) {
@@ -489,7 +493,7 @@ function pivotMarkers(bars, left, right) {
         position: "aboveBar",
         shape: "circle",
         color: "#ef5350",
-        text: String(b.high),
+        text: pivotLabel(b.high),
       });
     if (isLow)
       markers.push({
@@ -497,7 +501,7 @@ function pivotMarkers(bars, left, right) {
         position: "belowBar",
         shape: "circle",
         color: "#26a69a",
-        text: String(b.low),
+        text: pivotLabel(b.low),
       });
   }
   return markers;
